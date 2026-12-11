@@ -1,0 +1,12 @@
+{
+  "name": "pkmn-1v1-pvp-server",
+  "version": "1.0.0",
+  "description": "1~2세대 포켓몬 1:1 실시간 턴제 배틀 웹서버 (5판 3선승)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
