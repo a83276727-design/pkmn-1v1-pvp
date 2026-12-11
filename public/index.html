@@ -74,7 +74,7 @@
     }
     .header h1 { margin: 0; font-size: 19px; color: #ffd43b; }
     .sub { font-size: 12px; color: #c7d0f8; margin-top: 3px; }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .badge {
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.16);
@@ -85,6 +85,17 @@
     }
     .badge.lv { border-color: #4dabf7; color: #74c0fc; }
     .badge.score { border-color: #ffd43b; color: #ffe066; }
+    .badge.sound-btn {
+      cursor: pointer;
+      border-color: #69db7c;
+      color: #b2f2bb;
+      background: rgba(43, 138, 62, 0.25);
+    }
+    .badge.sound-btn.muted {
+      border-color: #868e96;
+      color: #ced4da;
+      background: rgba(255, 255, 255, 0.06);
+    }
 
     .card {
       background: #161b33;
@@ -385,6 +396,42 @@
       margin-left: 6px;
     }
 
+    /* 상대 타입 상성 배율 배지 */
+    .eff-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-top: 2px;
+    }
+    .eff-pill.x4 {
+      background: rgba(255, 107, 107, 0.25);
+      border: 1px solid #ff6b6b;
+      color: #ff8787;
+    }
+    .eff-pill.x2 {
+      background: rgba(81, 207, 102, 0.22);
+      border: 1px solid #51cf66;
+      color: #8ce99a;
+    }
+    .eff-pill.x1 {
+      background: rgba(173, 181, 189, 0.14);
+      border: 1px solid rgba(173, 181, 189, 0.35);
+      color: #ced4da;
+    }
+    .eff-pill.half {
+      background: rgba(255, 169, 77, 0.18);
+      border: 1px solid #ffa94d;
+      color: #ffc078;
+    }
+    .eff-pill.immune {
+      background: rgba(134, 142, 150, 0.22);
+      border: 1px solid #868e96;
+      color: #adb5bd;
+      text-decoration: line-through;
+    }
+
     .ko-prompt-banner {
       background: linear-gradient(135deg, #2b1d4a, #3b1e38);
       border: 1px solid #fcc419;
@@ -415,7 +462,7 @@
 
     .moves-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
       gap: 10px;
       margin-top: 10px;
     }
@@ -423,7 +470,7 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 3px;
+      gap: 4px;
       padding: 12px;
     }
     .move-meta { font-size: 11px; color: #dbe4ff; opacity: 0.92; }
@@ -462,6 +509,7 @@
         <div id="roomBadge" class="badge">방 코드: -</div>
         <div id="lvBadge" class="badge lv">레벨: -</div>
         <div id="scoreBadge" class="badge score">승수: 0 : 0 (3선승)</div>
+        <button id="muteBtn" class="badge sound-btn" onclick="toggleSoundMute()">🔊 소리 ON</button>
       </div>
     </div>
 
@@ -476,6 +524,254 @@
     let draftSelected = [];
     let lastProcessedSeq = null;
     let lastSelectedMoveType = null;
+    let lastMatchWinPlayed = false;
+
+    // 1~2세대 타입 상성표 (기술 상성 배율 미리보기용)
+    const TYPE_CHART = {
+      "노말": { "바위": 0.5, "강철": 0.5, "고스트": 0 },
+      "불꽃": { "불꽃": 0.5, "물": 0.5, "풀": 2, "얼음": 2, "벌레": 2, "바위": 0.5, "드래곤": 0.5, "강철": 2 },
+      "물": { "불꽃": 2, "물": 0.5, "풀": 0.5, "땅": 2, "바위": 2, "드래곤": 0.5 },
+      "풀": { "불꽃": 0.5, "물": 2, "풀": 0.5, "독": 0.5, "땅": 2, "비행": 0.5, "벌레": 0.5, "바위": 2, "드래곤": 0.5, "강철": 0.5 },
+      "전기": { "물": 2, "풀": 0.5, "전기": 0.5, "땅": 0, "비행": 2, "드래곤": 0.5 },
+      "얼음": { "불꽃": 0.5, "물": 0.5, "풀": 2, "얼음": 0.5, "땅": 2, "비행": 2, "드래곤": 2, "강철": 0.5 },
+      "격투": { "노말": 2, "얼음": 2, "독": 0.5, "비행": 0.5, "에스퍼": 0.5, "벌레": 0.5, "바위": 2, "고스트": 0, "악": 2, "강철": 2 },
+      "독": { "풀": 2, "독": 0.5, "땅": 0.5, "바위": 0.5, "고스트": 0.5, "강철": 0 },
+      "땅": { "불꽃": 2, "풀": 0.5, "전기": 2, "독": 2, "비행": 0, "벌레": 0.5, "바위": 2, "강철": 2 },
+      "비행": { "풀": 2, "전기": 0.5, "격투": 2, "벌레": 2, "바위": 0.5, "강철": 0.5 },
+      "에스퍼": { "격투": 2, "독": 2, "에스퍼": 0.5, "악": 0, "강철": 0.5 },
+      "벌레": { "불꽃": 0.5, "풀": 2, "격투": 0.5, "독": 0.5, "비행": 0.5, "에스퍼": 2, "고스트": 0.5, "악": 2, "강철": 0.5 },
+      "바위": { "불꽃": 2, "얼음": 2, "격투": 0.5, "땅": 0.5, "비행": 2, "벌레": 2, "강철": 0.5 },
+      "고스트": { "노말": 0, "에스퍼": 2, "고스트": 2, "악": 0.5, "강철": 0.5 },
+      "드래곤": { "드래곤": 2, "강철": 0.5 },
+      "악": { "격투": 0.5, "에스퍼": 2, "고스트": 2, "악": 0.5, "강철": 0.5 },
+      "강철": { "불꽃": 0.5, "물": 0.5, "전기": 0.5, "얼음": 2, "바위": 2, "강철": 0.5 }
+    };
+
+    function getMoveEffectiveness(moveType, defenderTypes) {
+      const row = TYPE_CHART[moveType] || {};
+      let mult = 1;
+      for (const dt of defenderTypes || []) {
+        if (Object.prototype.hasOwnProperty.call(row, dt)) {
+          mult *= row[dt];
+        }
+      }
+      return mult;
+    }
+
+    function effectivenessBadgeHtml(mv, oppMon) {
+      if (!mv || mv.cat === "변화" || !oppMon || !Array.isArray(oppMon.types)) {
+        return "";
+      }
+      const mult = getMoveEffectiveness(mv.type, oppMon.types);
+      if (mult === 0) {
+        return `<span class="eff-pill immune">효과 없음 (0배)</span>`;
+      }
+      if (mult >= 4) {
+        return `<span class="eff-pill x4">🔥 효과 4배!</span>`;
+      }
+      if (mult >= 2) {
+        return `<span class="eff-pill x2">⚡ 효과 2배!</span>`;
+      }
+      if (mult <= 0.25) {
+        return `<span class="eff-pill half">효과 0.25배</span>`;
+      }
+      if (mult < 1) {
+        return `<span class="eff-pill half">효과 0.5배</span>`;
+      }
+      return `<span class="eff-pill x1">보통 1배</span>`;
+    }
+
+    // Web Audio API 레트로 신스 브금 & 효과음 엔진
+    const SoundEngine = (() => {
+      let ctx = null;
+      let muted = false;
+      let bgmTimer = null;
+      let bgmMode = null; // "lobby" | "battle" | null
+      let step = 0;
+
+      const NOTE_FREQ = {
+        C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23,
+        G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+        C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, G5: 783.99, A5: 880.00
+      };
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function playTone(freq, duration, type = "square", gainPeak = 0.06, delay = 0, slideTo = null) {
+        if (muted) return;
+        const ac = ensureCtx();
+        if (!ac || ac.state !== "running") return;
+
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+        }
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function playNoise(duration, gainPeak = 0.08, filterFreq = 900) {
+        if (muted) return;
+        const ac = ensureCtx();
+        if (!ac || ac.state !== "running") return;
+
+        const sampleCount = Math.max(1, Math.floor(ac.sampleRate * duration));
+        const buffer = ac.createBuffer(1, sampleCount, ac.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+
+        const src = ac.createBufferSource();
+        src.buffer = buffer;
+
+        const filter = ac.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(filterFreq, ac.currentTime);
+
+        const gain = ac.createGain();
+        const now = ac.currentTime;
+        gain.gain.setValueAtTime(gainPeak, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ac.destination);
+        src.start(now);
+        src.stop(now + duration + 0.01);
+      }
+
+      function startBgm(mode) {
+        if (muted) return;
+        if (bgmMode === mode && bgmTimer) return;
+        stopBgm();
+        bgmMode = mode;
+        step = 0;
+
+        const lobbyPattern = ["C4", null, "G4", null, "E4", null, "G4", null, "F4", null, "A4", null, "G4", null, "E4", null];
+        const battlePattern = ["E4", "E5", "Eb4", "Eb5", "D4", "D5", "C4", "G4", "A4", "E5", "G4", "D5", "F4", "C5", "G4", "B4"];
+
+        const tempoMs = mode === "battle" ? 175 : 280;
+        const seq = mode === "battle" ? battlePattern : lobbyPattern;
+        const wave = mode === "battle" ? "sawtooth" : "triangle";
+        const vol = mode === "battle" ? 0.024 : 0.032;
+
+        bgmTimer = setInterval(() => {
+          if (muted) return;
+          const note = seq[step % seq.length];
+          if (note && NOTE_FREQ[note]) {
+            playTone(NOTE_FREQ[note], (tempoMs / 1000) * 0.85, wave, vol);
+          }
+          step++;
+        }, tempoMs);
+      }
+
+      function stopBgm() {
+        if (bgmTimer) {
+          clearInterval(bgmTimer);
+          bgmTimer = null;
+        }
+        bgmMode = null;
+      }
+
+      function sfxClick() {
+        playTone(660, 0.055, "triangle", 0.045);
+      }
+
+      function sfxSwitch() {
+        playTone(340, 0.09, "sine", 0.07, 0, 620);
+        playTone(620, 0.11, "triangle", 0.06, 0.08, 880);
+      }
+
+      function sfxMove(action) {
+        if (!action) return;
+        if (action.kind === "switch" || action.kind === "send_out") {
+          sfxSwitch();
+          return;
+        }
+        if (action.missed) {
+          playTone(320, 0.14, "triangle", 0.05, 0, 160);
+          return;
+        }
+        if (action.isStatusMove) {
+          playTone(440, 0.1, "sine", 0.06, 0);
+          playTone(554.37, 0.1, "sine", 0.06, 0.08);
+          playTone(659.25, 0.14, "sine", 0.06, 0.16);
+          return;
+        }
+
+        const isSpecial = action.moveCat === "특수";
+        playNoise(0.11, isSpecial ? 0.06 : 0.11, isSpecial ? 1800 : 750);
+        playTone(isSpecial ? 520 : 190, 0.13, isSpecial ? "sawtooth" : "square", 0.07, 0, isSpecial ? 240 : 65);
+
+        if (action.effectiveness >= 2 || action.isCrit) {
+          playTone(523.25, 0.09, "square", 0.075, 0.06);
+          playTone(659.25, 0.09, "square", 0.075, 0.13);
+          playTone(783.99, 0.18, "square", 0.085, 0.2);
+        } else if (action.effectiveness === 0) {
+          playTone(150, 0.2, "sawtooth", 0.05, 0, 90);
+        } else if (action.effectiveness < 1) {
+          playTone(260, 0.14, "triangle", 0.05, 0.04, 150);
+        }
+
+        if (action.ko) {
+          playTone(392.0, 0.12, "sawtooth", 0.07, 0.15, 261.63);
+          playTone(261.63, 0.22, "sawtooth", 0.07, 0.27, 110);
+        }
+      }
+
+      function sfxMatchWin() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          playTone(f, 0.16, "square", 0.07, idx * 0.11);
+        });
+      }
+
+      function setMuted(val) {
+        muted = Boolean(val);
+        if (muted) stopBgm();
+      }
+
+      function isMuted() {
+        return muted;
+      }
+
+      return { ensureCtx, startBgm, stopBgm, sfxClick, sfxSwitch, sfxMove, sfxMatchWin, setMuted, isMuted };
+    })();
+
+    function toggleSoundMute() {
+      SoundEngine.ensureCtx();
+      const next = !SoundEngine.isMuted();
+      SoundEngine.setMuted(next);
+      const btn = document.getElementById("muteBtn");
+      if (btn) {
+        btn.textContent = next ? "🔇 소리 OFF" : "🔊 소리 ON";
+        btn.classList.toggle("muted", next);
+      }
+      if (!next && state) {
+        if (state.phase === "battle") SoundEngine.startBgm("battle");
+        else if (state.phase !== "match_over") SoundEngine.startBgm("lobby");
+      }
+    }
 
     const TYPE_PROJ_MAP = {
       "불꽃": "fire",
@@ -582,6 +878,7 @@
 
     function playSingleActionFx(action) {
       if (!action) return;
+      SoundEngine.sfxMove(action);
       const isMeAct = state && state.me && action.attackerIdx === state.me.idx;
 
       if (action.kind === "switch" || action.kind === "send_out") {
@@ -640,10 +937,12 @@
           const popup = document.createElement("div");
           popup.className = "fx-popup";
           let label = `-${action.damage || 0}`;
-          if (action.effectiveness === 0) label = "효과 없음";
-          else if (action.effectiveness >= 2) label = `효과 발군! -${action.damage}`;
-          else if (action.effectiveness < 1) label = `반감... -${action.damage}`;
-          if (action.isCrit) label = `급소! -${action.damage}`;
+          if (action.effectiveness === 0) label = "효과 없음 (0배)";
+          else if (action.effectiveness >= 4) label = `효과 4배!! -${action.damage}`;
+          else if (action.effectiveness >= 2) label = `효과 2배! -${action.damage}`;
+          else if (action.effectiveness <= 0.25) label = `0.25배... -${action.damage}`;
+          else if (action.effectiveness < 1) label = `0.5배... -${action.damage}`;
+          if (action.isCrit) label = `급소! ${label}`;
           popup.textContent = label;
           defEl.appendChild(popup);
           setTimeout(() => popup.remove(), 950);
@@ -667,6 +966,8 @@
     }
 
     function sendMsg(payload) {
+      SoundEngine.ensureCtx();
+      SoundEngine.sfxClick();
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(payload));
       }
@@ -689,6 +990,23 @@
     function renderLogs(logs) {
       const items = (logs || []).map(l => `<div class="log-line ${l.cls || ""}">${l.text}</div>`).join("");
       return `<div id="battleLogBox" class="log-box">${items || "<div>로그 대기 중...</div>"}</div>`;
+    }
+
+    function syncBgmWithState(st) {
+      if (!st) return;
+      if (st.phase === "battle") {
+        lastMatchWinPlayed = false;
+        SoundEngine.startBgm("battle");
+      } else if (st.phase === "match_over") {
+        SoundEngine.stopBgm();
+        if (!lastMatchWinPlayed) {
+          lastMatchWinPlayed = true;
+          SoundEngine.sfxMatchWin();
+        }
+      } else {
+        lastMatchWinPlayed = false;
+        SoundEngine.startBgm("lobby");
+      }
     }
 
     function render() {
@@ -714,6 +1032,8 @@
         `;
         return;
       }
+
+      syncBgmWithState(state);
 
       roomBadge.textContent = `방 코드: ${state.code}`;
       lvBadge.textContent = state.level ? `레벨: Lv.${state.level}` : "레벨: -";
@@ -832,6 +1152,7 @@
           <button class="move-btn" ${lockMoves ? "disabled" : ""} onclick="lastSelectedMoveType='${String(mv.type || "").replace(/'/g, "")}'; sendMsg({ type: 'CHOOSE_MOVE', moveIndex: ${i} })">
             <div><b>${mv.name}</b> <span class="type-pill">${mv.type}</span><span class="role-pill">${roleLabel(mv.role)}</span></div>
             <div class="move-meta">${mv.cat} · 위력 ${mv.power || "-"} · 명중 ${mv.acc}% · ${mv.source || "자력"}${mv.priority ? " · 선공기" : ""}</div>
+            ${effectivenessBadgeHtml(mv, oppMon)}
           </button>
         `).join("");
 
@@ -867,7 +1188,7 @@
           </div>
         ` : "";
 
-        let statusGuide = "기술 선택 (3공격기 + 1버프/상태이상기 · 자력/동일타입TM)";
+        let statusGuide = "기술 선택 (상대 타입 상성 배율 자동 표시)";
         if (me.koBonusPrompt) statusGuide = "상대 교체 중! 본인도 교체할지 선택하세요 (양쪽 선택 완료 시 동시 등장)";
         else if (me.wantsBonusSwitch) statusGuide = "아래 엔트리에서 교체할 포켓몬 1마리를 선택하세요!";
         else if (me.stagedSwitchIndex !== null || me.koBonusResolved) statusGuide = "상대의 교체 선택을 기다리는 중... (양쪽 확정 시 동시에 필드에 나옵니다)";
@@ -934,11 +1255,13 @@
     }
 
     function createRoom() {
+      SoundEngine.ensureCtx();
       const name = document.getElementById("nickInput")?.value?.trim() || "플레이어1";
       sendMsg({ type: "CREATE_ROOM", name });
     }
 
     function joinRoom() {
+      SoundEngine.ensureCtx();
       const name = document.getElementById("nickInput")?.value?.trim() || "플레이어2";
       const code = document.getElementById("codeInput")?.value?.trim().toUpperCase() || "";
       if (!code) return alert("방 코드를 입력하세요.");
@@ -946,6 +1269,8 @@
     }
 
     function toggleDraft(idx) {
+      SoundEngine.ensureCtx();
+      SoundEngine.sfxClick();
       if (draftSelected.includes(idx)) {
         draftSelected = draftSelected.filter(i => i !== idx);
       } else if (draftSelected.length < 5) {
