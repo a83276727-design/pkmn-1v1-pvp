@@ -957,6 +957,10 @@
       SoundEngine.sfxClick();
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(payload));
+      } else if (ws.readyState === WebSocket.CONNECTING) {
+        alert("서버와 연결 중입니다. 1~2초 뒤 다시 눌러 주세요.");
+      } else {
+        alert("서버와 연결이 끊어졌습니다. 페이지를 새로고침해 주세요.");
       }
     }
 
