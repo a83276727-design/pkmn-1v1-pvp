@@ -161,7 +161,6 @@
       100% { transform: translateX(0); }
     }
 
-    /* 포켓몬 아트워크 & 포켓볼 교체 연출 */
     .sprite-stage {
       position: relative;
       height: 120px;
@@ -234,7 +233,6 @@
       100% { transform: translateY(0) scale(0.3); opacity: 0; }
     }
 
-    /* 특수 기술 투사체 + 물리 기술 타격 이펙트 */
     #typeFxLayer {
       position: absolute;
       inset: 0;
@@ -268,7 +266,6 @@
       100% { left: var(--tx); top: var(--ty); opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
     }
 
-    /* 물리 타격 전용 할퀴기(슬래시) + 충격파 */
     .phys-impact-wrap {
       position: absolute;
       inset: 0;
@@ -308,7 +305,6 @@
       100% { transform: scale(2.4); opacity: 0; }
     }
 
-    /* 변화기 오라 파동 */
     .status-aura {
       position: absolute;
       width: 84px;
@@ -369,6 +365,15 @@
       background: #24305e;
       color: #a5d8ff;
       margin-right: 4px;
+    }
+    .role-pill {
+      display: inline-block;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #2b2640;
+      color: #ffd43b;
+      margin-left: 4px;
     }
     .status-pill {
       display: inline-block;
@@ -451,7 +456,7 @@
     <div class="header">
       <div>
         <h1>1~2세대 포켓몬 1:1 실시간 턴제 배틀</h1>
-        <div class="sub">5판 3선승 · 레벨별 진화체 적용 · 자속기+견제 TM 4기술 · 선발 선택 & 포켓볼 교체 연출</div>
+        <div class="sub">1~4경기 무중복 · 5경기 20마리 진화·새기술 택5 · 기절 동시 교체</div>
       </div>
       <div class="badges">
         <div id="roomBadge" class="badge">방 코드: -</div>
@@ -483,6 +488,12 @@
       "악": "dark",
       "강철": "steel"
     };
+
+    function roleLabel(role) {
+      if (role === "buff") return "버프기";
+      if (role === "status") return "상태이상기";
+      return "공격기";
+    }
 
     function spriteHtml(mon, cls, extraCls = "") {
       const id = Number(mon?.id);
@@ -573,7 +584,6 @@
       if (!action) return;
       const isMeAct = state && state.me && action.attackerIdx === state.me.idx;
 
-      // 포켓볼 교체 / 선발 출전 연출
       if (action.kind === "switch" || action.kind === "send_out") {
         triggerPokeballFx(isMeAct, action.kind);
         return;
@@ -583,14 +593,6 @@
       const flash = document.getElementById("hitFlash");
       const fxType = action.moveType || (isMeAct ? lastSelectedMoveType : null) || "";
       const isPhysical = action.moveCat === "물리";
-
-      if (navigator.vibrate) {
-        if (action.ko || action.effectiveness >= 2 || action.isCrit) {
-          navigator.vibrate([85, 35, 110]);
-        } else if (!action.missed && !action.isStatusMove) {
-          navigator.vibrate(45);
-        }
-      }
 
       if (root) {
         root.classList.remove("shake-light", "shake-heavy");
@@ -616,7 +618,6 @@
       if (action.isStatusMove) {
         triggerStatusAura(atkEl);
       } else if (!isPhysical) {
-        // 특수 기술: 원거리 에너지 투사체 발사
         launchTypeProjectile(isMeAct, fxType);
       }
 
@@ -632,7 +633,6 @@
           void defEl.offsetWidth;
           defEl.classList.add("damaged");
 
-          // 물리 기술: 상대 포켓몬 위에 직접 할퀴기 + 충격파 입힘
           if (isPhysical) {
             triggerPhysicalImpact(defEl);
           }
@@ -736,7 +736,9 @@
       }
 
       if (state.phase === "draft") {
-        const pool = state.me?.pool6 || [];
+        const isGame5 = Boolean(state.me?.isGame5);
+        const pool = isGame5 ? (state.me?.pool20 || []) : (state.me?.pool6 || []);
+
         if (state.me?.draftSubmitted) {
           panel.innerHTML = `
             <h2>엔트리 픽 완료! (제${state.roundNum}판 · Lv.${state.level})</h2>
@@ -749,7 +751,7 @@
 
         const cardsHtml = pool.map((m, idx) => {
           const picked = draftSelected.includes(idx);
-          const moveNames = (m.moves || []).map(mv => `${mv.name}(${mv.type})`).join(", ");
+          const moveNames = (m.moves || []).map(mv => `${mv.name}(${roleLabel(mv.role)})`).join(", ");
           return `
             <div class="pkmn-pick ${picked ? "selected" : ""}" onclick="toggleDraft(${idx})">
               <div><b>#${m.id} ${m.name}</b> <span style="font-size:11px;color:#74c0fc;">Lv.${m.level}</span></div>
@@ -762,8 +764,12 @@
           `;
         }).join("");
 
+        const titleText = isGame5
+          ? `🔥 최종 5경기 엔트리 선택 (1~4경기 ${pool.length}마리 진화·새기술 풀 중 5마리)`
+          : `제${state.roundNum}판 엔트리 선택 (Lv.${state.level} · 6마리 중 5마리)`;
+
         panel.innerHTML = `
-          <h2>제${state.roundNum}판 엔트리 선택 (레벨 Lv.${state.level} 진화체 6마리 중 5마리 선택)</h2>
+          <h2>${titleText}</h2>
           <p>현재 선택: <b>${draftSelected.length} / 5마리</b></p>
           <div class="grid-cards">${cardsHtml}</div>
           <div class="row" style="margin-top:14px;">
@@ -775,7 +781,6 @@
         return;
       }
 
-      // 첫 전투 시작 전 선발 포켓몬 선택 화면
       if (state.phase === "lead_select") {
         const team = state.me?.team5 || [];
         if (state.me?.leadChosen) {
@@ -820,30 +825,40 @@
         const myHpPct = myMon ? Math.max(0, Math.round((myMon.hp / myMon.maxHp) * 100)) : 0;
         const oppHpPct = oppMon ? Math.max(0, Math.round((oppMon.hp / oppMon.maxHp) * 100)) : 0;
 
-        const waitingOppSwitch = Boolean(opp?.forcedSwitch || opp?.koBonusPrompt);
-        const lockMoves = me.actionSubmitted || me.forcedSwitch || me.koBonusPrompt || waitingOppSwitch || myMon.fainted;
+        const koSwitchWaiting = Boolean(state.koSwitchPending);
+        const lockMoves = me.actionSubmitted || koSwitchWaiting || myMon.fainted;
 
         const movesHtml = (myMon?.moves || []).map((mv, i) => `
           <button class="move-btn" ${lockMoves ? "disabled" : ""} onclick="lastSelectedMoveType='${String(mv.type || "").replace(/'/g, "")}'; sendMsg({ type: 'CHOOSE_MOVE', moveIndex: ${i} })">
-            <div><b>${mv.name}</b> <span class="type-pill">${mv.type}</span></div>
-            <div class="move-meta">${mv.cat} · 위력 ${mv.power || "-"} · 명중 ${mv.acc}%${mv.priority ? " · 선공기" : ""}</div>
+            <div><b>${mv.name}</b> <span class="type-pill">${mv.type}</span><span class="role-pill">${roleLabel(mv.role)}</span></div>
+            <div class="move-meta">${mv.cat} · 위력 ${mv.power || "-"} · 명중 ${mv.acc}% · ${mv.source || "자력"}${mv.priority ? " · 선공기" : ""}</div>
           </button>
         `).join("");
 
-        const partyHtml = (me.team5 || []).map((m, i) => `
-          <button
-            class="${m.fainted ? "fainted" : ""}"
-            ${m.fainted || i === me.activeIndex || me.koBonusPrompt || (!me.forcedSwitch && (me.actionSubmitted || waitingOppSwitch)) ? "disabled" : ""}
-            onclick="sendMsg({ type: 'CHOOSE_SWITCH', index: ${i} })"
-          >
-            ${m.name} (${m.hp}/${m.maxHp})${i === me.activeIndex ? " [출전중]" : ""}
-          </button>
-        `).join("");
+        const canPickKoSwitch = Boolean(
+          (me.forcedSwitch || me.koBonusResolved) && !me.koBonusPrompt && me.stagedSwitchIndex === null
+        );
+        const canNormalSwitch = Boolean(
+          !koSwitchWaiting && !me.actionSubmitted && !myMon.fainted
+        );
+
+        const partyHtml = (me.team5 || []).map((m, i) => {
+          const disabledSwitch = m.fainted || i === me.activeIndex || (!canPickKoSwitch && !canNormalSwitch);
+          return `
+            <button
+              class="${m.fainted ? "fainted" : ""}"
+              ${disabledSwitch ? "disabled" : ""}
+              onclick="sendMsg({ type: 'CHOOSE_SWITCH', index: ${i} })"
+            >
+              ${m.name} (${m.hp}/${m.maxHp})${i === me.activeIndex ? " [출전중]" : ""}
+            </button>
+          `;
+        }).join("");
 
         const koBonusHtml = me.koBonusPrompt ? `
           <div class="ko-prompt-banner">
             <div style="font-weight:700;font-size:15px;color:#ffe066;margin-bottom:8px;">
-              상대 포켓몬이 쓰러졌다! 나도 포켓몬을 교체할까?
+              상대 포켓몬이 쓰러졌다! 나도 포켓몬을 교체할까? (상대와 동시 등장)
             </div>
             <div class="row">
               <button class="btn-green" onclick="sendMsg({ type: 'KO_BONUS_DECISION', wantSwitch: true })">예 (교체한다)</button>
@@ -852,10 +867,11 @@
           </div>
         ` : "";
 
-        let statusGuide = "기술 선택 (레벨별 4기술 · 스피드 선후공 턴제)";
-        if (me.koBonusPrompt) statusGuide = "상대가 교체하는 중입니다. 본인도 교체할지 선택하세요!";
-        else if (me.forcedSwitch) statusGuide = "몬스터볼에서 내보낼 다음 포켓몬을 선택하세요!";
-        else if (waitingOppSwitch) statusGuide = "상대가 다음 포켓몬을 내보내는 중입니다...";
+        let statusGuide = "기술 선택 (3공격기 + 1버프/상태이상기 · 자력/동일타입TM)";
+        if (me.koBonusPrompt) statusGuide = "상대 교체 중! 본인도 교체할지 선택하세요 (양쪽 선택 완료 시 동시 등장)";
+        else if (me.stagedSwitchIndex !== null || me.koBonusResolved) statusGuide = "상대의 교체 선택을 기다리는 중... (양쪽 확정 시 동시에 필드에 나옵니다)";
+        else if (me.forcedSwitch) statusGuide = "쓰러진 포켓몬 대신 내보낼 다음 포켓몬을 선택하세요! (동시 교체 진행)";
+        else if (koSwitchWaiting) statusGuide = "교체 진행 중... (양쪽 선택이 끝나면 동시에 전환됩니다)";
         else if (me.actionSubmitted) statusGuide = "상대 행동을 기다리는 중...";
 
         panel.innerHTML = `
@@ -898,7 +914,7 @@
       if (state.phase === "round_end" || state.phase === "match_over") {
         const isOver = state.phase === "match_over";
         panel.innerHTML = `
-          <h2>${isOver ? "🏆 5판 3선승 대전 최종 종료!" : `제${state.roundNum}판 종료!`}</h2>
+          <h2>${isOver ? "🏆 대전 최종 종료!" : `제${state.roundNum}판 종료!`}</h2>
           <p>현재 스코어: <b>${state.scores[0]} : ${state.scores[1]}</b></p>
           <div class="row" style="margin-bottom:14px;">
             <button class="btn-ready ${state.me?.ready ? "is-ready" : ""}" onclick="sendMsg({ type: 'TOGGLE_READY' })">
