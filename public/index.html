@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>1~2세대 포켓몬 1:1 실시간 턴제 배틀 (5판 3선승)</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #162033;
+    --panel2: #1e2b45;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 14px; display: flex; justify-content: center; }
+  .wrap { width: 100%; max-width: 980px; display: flex; flex-direction: column; gap: 12px; }
+
+  header {
+    background: linear-gradient(135deg, #172554, #0f172a 65%, #1e1b4b);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { font-size: 1.12rem; color: #facc15; font-weight: 800; }
+  header p { font-size: 0.78rem; color: #cbd5e1; margin-top: 2px; }
+  .top-badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill { background: #0f172a; border: 1px solid #475569; padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+  .pill.score { color: #facc15; border-color: #ca8a04; }
+  .pill.lv { color: #4ade80; border-color: #16a34a; }
+  .pill.code { color: #38bdf8; border-color: #0284c7; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 680px) { .lobby-grid { grid-template-columns: 1fr; } }
+  .box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .box h3 { font-size: 0.92rem; color: #7dd3fc; }
+  input { background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 9px 11px; border-radius: 8px; font-size: 0.9rem; width: 100%; }
+  button { border: none; border-radius: 9px; padding: 9px 14px; font-weight: 800; cursor: pointer; font-size: 0.84rem; transition: filter 0.15s ease; }
+  button:hover:not(:disabled) { filter: brightness(1.1); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; }
+  .btn-ready { background: linear-gradient(135deg, #16a34a, #15803d); color: #fff; }
+  .btn-ready.is-ready { background: linear-gradient(135deg, #eab308, #ca8a04); color: #0f172a; }
+
+  .type-pill { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 0.69rem; font-weight: 700; color: #fff; margin-right: 4px; }
+  .t-노말 { background: #94a3b8; } .t-불꽃 { background: #f97316; } .t-물 { background: #3b82f6; }
+  .t-전기 { background: #eab308; color: #1e293b; } .t-풀 { background: #22c55e; } .t-얼음 { background: #06b6d4; }
+  .t-격투 { background: #dc2626; } .t-독 { background: #a855f7; } .t-땅 { background: #ca8a04; }
+  .t-비행 { background: #6366f1; } .t-에스퍼 { background: #ec4899; } .t-벌레 { background: #84cc16; }
+  .t-바위 { background: #78716c; } .t-고스트 { background: #6d28d9; } .t-드래곤 { background: #4f46e5; }
+  .t-악 { background: #334155; } .t-강철 { background: #64748b; }
+
+  .draft-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 720px) { .draft-grid { grid-template-columns: 1fr 1fr; } }
+  .mon-pick {
+    background: #1e293b; border: 2px solid #334155; border-radius: 10px; padding: 10px;
+    cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  }
+  .mon-pick.selected { border-color: #facc15; background: rgba(250, 204, 21, 0.14); }
+  .mon-pick img { width: 56px; height: 56px; image-rendering: pixelated; }
+
+  .battle-top { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .battle-top { grid-template-columns: 1fr; } }
+  .fighter { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .fighter-head { display: flex; justify-content: space-between; align-items: center; }
+  .fighter-body { display: flex; align-items: center; gap: 12px; }
+  .fighter-body img { width: 72px; height: 72px; image-rendering: pixelated; background: #1e293b; border-radius: 10px; padding: 4px; }
+  .hp-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .hp-bar { width: 100%; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .hp-fill { height: 100%; background: #22c55e; transition: width 0.25s ease; }
+
+  .moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 600px) { .moves-grid { grid-template-columns: 1fr; } }
+  .move-btn { background: var(--panel2); border: 1px solid #475569; color: #f8fafc; text-align: left; padding: 10px; border-radius: 9px; display: flex; flex-direction: column; gap: 4px; }
+
+  .party-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  @media (max-width: 600px) { .party-row { grid-template-columns: repeat(2, 1fr); } }
+  .sw-btn { background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 8px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.76rem; }
+  .sw-btn.active { border-color: #facc15; }
+
+  .log-box { background: #060b16; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
+  .log-line.turn { color: #38bdf8; font-weight: 800; }
+  .log-line.crit { color: #facc15; font-weight: 700; }
+  .log-line.super { color: #4ade80; font-weight: 700; }
+  .log-line.weak { color: #94a3b8; }
+  .log-line.faint { color: #f87171; font-weight: 800; }
+  .status-tag { font-size: 0.7rem; padding: 1px 6px; border-radius: 5px; background: #7c2d12; color: #fed7aa; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>1~2세대 포켓몬 1:1 실시간 턴제 배틀 (5판 3선승)</h1>
+      <p>방 코드 매칭 · 준비 완료 후 시작 · 매 판 동일 레벨 변동 · 랜덤 6마리 중 5마리 선택</p>
+    </div>
+    <div class="top-badges" id="topBadges">
+      <span class="pill code" id="roomPill">방 코드: -</span>
+      <span class="pill lv" id="lvPill">레벨: -</span>
+      <span class="pill score" id="scorePill">승수: 0 : 0 (3선승)</span>
+    </div>
+  </header>
+
+  <div class="card" id="mainView"></div>
+</div>
+
+<script>
+const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+const ws = new WebSocket(`${wsProtocol}//${location.host}`);
+
+let roomState = null;
+let selectedDraftIndices = [];
+let errorMsg = "";
+
+ws.onmessage = (ev) => {
+  const data = JSON.parse(ev.data);
+  if (data.type === "ERROR") {
+    errorMsg = data.message;
+    render();
+    return;
+  }
+  if (data.type === "ROOM_STATE") {
+    errorMsg = "";
+    const prevRound = roomState?.roundNum;
+    roomState = data.state;
+    if (roomState.phase === "draft" && roomState.roundNum !== prevRound) {
+      selectedDraftIndices = [];
+    }
+    render();
+  }
+};
+
+function sendMsg(payload) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function createRoom() {
+  const name = document.getElementById("nameInput")?.value || "플레이어 1";
+  sendMsg({ type: "CREATE_ROOM", name });
+}
+
+function joinRoom() {
+  const name = document.getElementById("nameInput")?.value || "플레이어 2";
+  const code = document.getElementById("codeInput")?.value || "";
+  sendMsg({ type: "JOIN_ROOM", name, code });
+}
+
+function toggleDraft(idx) {
+  const pos = selectedDraftIndices.indexOf(idx);
+  if (pos !== -1) {
+    selectedDraftIndices.splice(pos, 1);
+  } else if (selectedDraftIndices.length < 5) {
+    selectedDraftIndices.push(idx);
+  }
+  render();
+}
+
+function submitDraft() {
+  if (selectedDraftIndices.length !== 5) return;
+  sendMsg({ type: "SUBMIT_DRAFT", indices: selectedDraftIndices });
+}
+
+function renderTypes(types = []) {
+  return types.map(t => `<span class="type-pill t-${t}">${t}</span>`).join("");
+}
+
+function renderHeaderBadges() {
+  const roomPill = document.getElementById("roomPill");
+  const lvPill = document.getElementById("lvPill");
+  const scorePill = document.getElementById("scorePill");
+
+  if (!roomState) {
+    roomPill.textContent = "방 코드: -";
+    lvPill.textContent = "레벨: -";
+    scorePill.textContent = "승수: 0 : 0 (3선승)";
+    return;
+  }
+  roomPill.textContent = `방 코드: ${roomState.code}`;
+  lvPill.textContent = roomState.currentLevel
+    ? `제${roomState.roundNum}판 레벨: Lv.${roomState.currentLevel} (동일)`
+    : `레벨 풀: ${roomState.levelOrder.join(", ")}`;
+  const myW = roomState.wins[roomState.playerIdx] || 0;
+  const oppW = roomState.wins[roomState.playerIdx === 0 ? 1 : 0] || 0;
+  scorePill.textContent = `내 승수 ${myW} : ${oppW} 상대 (3선승)`;
+}
+
+function render() {
+  renderHeaderBadges();
+  const main = document.getElementById("mainView");
+
+  if (!roomState) {
+    main.innerHTML = `
+      <div class="box">
+        <h3>닉네임 설정</h3>
+        <input id="nameInput" type="text" placeholder="내 닉네임" maxlength="12" value="플레이어" />
+      </div>
+      <div class="lobby-grid">
+        <div class="box">
+          <h3>방 코드 만들기</h3>
+          <p style="font-size:0.8rem;color:#cbd5e1;">새 방을 생성하고 친구에게 6자리 방 코드를 알려주세요.</p>
+          <button class="btn-primary" onclick="createRoom()">방 만들기</button>
+        </div>
+        <div class="box">
+          <h3>방 코드로 입장하기</h3>
+          <input id="codeInput" type="text" placeholder="6자리 방 코드 입력" maxlength="6" style="text-transform:uppercase;" />
+          <button class="btn-primary" onclick="joinRoom()">방 입장</button>
+        </div>
+      </div>
+      ${errorMsg ? `<p style="color:#f87171;font-size:0.84rem;font-weight:700;">${errorMsg}</p>` : ""}
+    `;
+    return;
+  }
+
+  if (roomState.phase === "lobby") {
+    const me = roomState.me;
+    const opp = roomState.opp;
+    main.innerHTML = `
+      <h2>대기실 — 방 코드 <span style="color:#38bdf8;">${roomState.code}</span></h2>
+      <p style="font-size:0.84rem;color:#cbd5e1;">두 플레이어가 모두 <strong>준비 완료</strong>를 누르면 5판 3선승 대전이 시작됩니다. (5판 레벨 순서: <strong>${roomState.levelOrder.join(" → ")}</strong>)</p>
+      <div class="lobby-grid">
+        <div class="box">
+          <h3>나: ${me.name}</h3>
+          <div style="font-size:0.84rem;">상태: <strong style="color:${me.ready ? "#4ade80" : "#facc15"};">${me.ready ? "준비 완료!" : "대기 중"}</strong></div>
+          <button class="btn-ready ${me.ready ? "is-ready" : ""}" onclick="sendMsg({ type: 'TOGGLE_READY' })">
+            ${me.ready ? "준비 취소" : "준비 완료"}
+          </button>
+        </div>
+        <div class="box">
+          <h3>상대: ${opp ? opp.name : "친구 입장 대기 중..."}</h3>
+          <div style="font-size:0.84rem;">상태: <strong style="color:${opp?.ready ? "#4ade80" : "#94a3b8"};">${!opp ? "미입장" : opp.ready ? "준비 완료!" : "미준비"}</strong></div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (roomState.phase === "draft") {
+    const me = roomState.me;
+    const opp = roomState.opp;
+    if (Array.isArray(me.selectedTeam)) {
+      main.innerHTML = `
+        <h2>제${roomState.roundNum}판 (Lv.${roomState.currentLevel}) — 5마리 선택 완료!</h2>
+        <p style="font-size:0.85rem;color:#cbd5e1;">상대(${opp?.name || "상대"})가 5마리를 고르는 중입니다. 잠시만 기다려 주세요...</p>
+      `;
+      return;
+    }
+
+    const cards = me.draftPool.map((m, idx) => {
+      const isSel = selectedDraftIndices.includes(idx);
+      return `
+        <div class="mon-pick ${isSel ? "selected" : ""}" onclick="toggleDraft(${idx})">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${m.id}.png" alt="${m.name}" />
+            <div>
+              <div><strong>${m.name}</strong> <span style="color:#facc15;font-size:0.78rem;">Lv.${m.lv}</span></div>
+              <div>${renderTypes(m.types)}</div>
+            </div>
+          </div>
+          <div style="font-size:0.74rem;color:#cbd5e1;">기술: ${m.moves.join(" / ")}</div>
+          <div style="font-size:0.76rem;font-weight:800;color:${isSel ? "#facc15" : "#94a3b8"};">${isSel ? "✔ 선택됨" : "선택하기"}</div>
+        </div>
+      `;
+    }).join("");
+
+    main.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2>제${roomState.roundNum}판 엔트리 선택 (랜덤 6마리 중 5마리 · Lv.${roomState.currentLevel})</h2>
+        <span style="font-size:0.82rem;color:#7dd3fc;">상대 선택 상태: ${opp?.draftDone ? "선택 완료" : "고르는 중..."}</span>
+      </div>
+      <div class="draft-grid">${cards}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-weight:800;color:#facc15;">선택: ${selectedDraftIndices.length} / 5마리</span>
+        <button class="btn-primary" ${selectedDraftIndices.length === 5 ? "" : "disabled"} onclick="submitDraft()">5마리 확정</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (roomState.phase === "battle") {
+    const me = roomState.me;
+    const opp = roomState.opp;
+    const myMon = me.selectedTeam[me.activeIdx];
+    const oppMon = opp.selectedTeam[opp.activeIdx];
+    const myHpPct = Math.max(0, Math.round((myMon.hp / myMon.maxHp) * 100));
+    const oppHpPct = Math.max(0, Math.round((oppMon.hp / oppMon.maxHp) * 100));
+
+    const logsHtml = roomState.logs.map(l => `<div class="log-line ${l.cls || ""}">${l.text}</div>`).join("");
+
+    const movesHtml = myMon.moves.map(mName => {
+      const used = myMon.moveUses?.[mName] || 0;
+      const left = Math.max(0, 10 - used);
+      const disabled = me.actionSubmitted || me.forcedSwitch || myMon.hp <= 0 || left <= 0;
+      return `
+        <button class="move-btn" ${disabled ? "disabled" : ""} onclick="sendMsg({ type: 'SUBMIT_ACTION', action: { type: 'move', moveName: '${mName}' } })">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${mName}</strong>
+            <span style="font-size:0.74rem;color:#7dd3fc;">남은 ${left}/10</span>
+          </div>
+          <div style="font-size:0.72rem;color:#cbd5e1;">Lv.${myMon.lv} 공용 기술</div>
+        </button>
+      `;
+    }).join("");
+
+    const partyHtml = me.selectedTeam.map((m, i) => {
+      const isCur = i === me.activeIdx;
+      const dis = me.forcedSwitch ? (isCur || m.hp <= 0) : (me.actionSubmitted || isCur || m.hp <= 0);
+      return `
+        <button class="sw-btn ${isCur ? "active" : ""}" ${dis ? "disabled" : ""} onclick="sendMsg({ type: 'SUBMIT_ACTION', action: { type: 'switch', targetIdx: ${i} } })">
+          <strong>${m.name}</strong>
+          <span>Lv.${m.lv}</span>
+          <span>${m.hp > 0 ? `HP ${m.hp}/${m.maxHp}` : "기절"}</span>
+        </button>
+      `;
+    }).join("");
+
+    main.innerHTML = `
+      <div class="battle-top">
+        <div class="fighter">
+          <div class="fighter-head">
+            <strong>상대: ${opp.name}</strong>
+            <span style="font-size:0.75rem;color:#cbd5e1;">${opp.actionSubmitted ? "행동 선택 완료" : "행동 선택 중..."}</span>
+          </div>
+          <div class="fighter-body">
+            <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${oppMon.id}.png" alt="${oppMon.name}" />
+            <div class="hp-wrap">
+              <div><strong>${oppMon.name}</strong> <span style="color:#facc15;">Lv.${oppMon.lv}</span> ${oppMon.status ? `<span class="status-tag">${oppMon.status}</span>` : ""}</div>
+              <div>${renderTypes(oppMon.types)}</div>
+              <div class="hp-bar"><div class="hp-fill" style="width:${oppHpPct}%;"></div></div>
+              <div style="font-size:0.75rem;color:#cbd5e1;">HP ${oppMon.hp} / ${oppMon.maxHp} (${oppHpPct}%)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fighter">
+          <div class="fighter-head">
+            <strong>내 포켓몬 (${me.name})</strong>
+            <span style="font-size:0.75rem;color:#38bdf8;">TURN ${roomState.turn}</span>
+          </div>
+          <div class="fighter-body">
+            <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${myMon.id}.png" alt="${myMon.name}" />
+            <div class="hp-wrap">
+              <div><strong>${myMon.name}</strong> <span style="color:#facc15;">Lv.${myMon.lv}</span> ${myMon.status ? `<span class="status-tag">${myMon.status}</span>` : ""}</div>
+              <div>${renderTypes(myMon.types)}</div>
+              <div class="hp-bar"><div class="hp-fill" style="width:${myHpPct}%;"></div></div>
+              <div style="font-size:0.75rem;color:#cbd5e1;">HP ${myMon.hp} / ${myMon.maxHp} (${myHpPct}%)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>${me.forcedSwitch ? "기절한 포켓몬을 교체하세요!" : me.actionSubmitted ? "상대 행동을 기다리는 중..." : "기술 선택"}</h3>
+        <div class="moves-grid">${movesHtml}</div>
+      </div>
+
+      <div class="box">
+        <h3>엔트리 교체 (5마리)</h3>
+        <div class="party-row">${partyHtml}</div>
+      </div>
+
+      <div class="log-box">${logsHtml}</div>
+    `;
+    return;
+  }
+
+  if (roomState.phase === "round_end" || roomState.phase === "match_over") {
+    const isMatchOver = roomState.phase === "match_over";
+    const logsHtml = roomState.logs.map(l => `<div class="log-line ${l.cls || ""}">${l.text}</div>`).join("");
+    main.innerHTML = `
+      <h2>${isMatchOver ? "🏆 5판 3선승 대전 종료!" : `제${roomState.roundNum}판 종료!`}</h2>
+      <div class="log-box">${logsHtml}</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn-ready ${roomState.me.ready ? "is-ready" : ""}" onclick="sendMsg({ type: '${isMatchOver ? "REMATCH" : "NEXT_ROUND"}' })">
+          ${roomState.me.ready ? "상대 대기 중..." : (isMatchOver ? "재대결 준비 완료" : "다음 판 준비 완료")}
+        </button>
+      </div>
+    `;
+  }
+}
+
+render();
+</script>
+</body>
+</html>
