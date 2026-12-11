@@ -396,7 +396,6 @@
       margin-left: 6px;
     }
 
-    /* 상대 타입 상성 배율 배지 */
     .eff-pill {
       display: inline-block;
       font-size: 11px;
@@ -503,7 +502,7 @@
     <div class="header">
       <div>
         <h1>1~2세대 포켓몬 1:1 실시간 턴제 배틀</h1>
-        <div class="sub">1~4경기 무중복 · 5경기 20마리 진화·새기술 택5 · 기절 동시 교체</div>
+        <div class="sub">1~4경기 무중복 · 2:2 풀세트(5경기) 20마리 진화·새기술 택5 · 기절 동시 교체</div>
       </div>
       <div class="badges">
         <div id="roomBadge" class="badge">방 코드: -</div>
@@ -526,7 +525,6 @@
     let lastSelectedMoveType = null;
     let lastMatchWinPlayed = false;
 
-    // 1~2세대 타입 상성표 (기술 상성 배율 미리보기용)
     const TYPE_CHART = {
       "노말": { "바위": 0.5, "강철": 0.5, "고스트": 0 },
       "불꽃": { "불꽃": 0.5, "물": 0.5, "풀": 2, "얼음": 2, "벌레": 2, "바위": 0.5, "드래곤": 0.5, "강철": 2 },
@@ -563,30 +561,19 @@
         return "";
       }
       const mult = getMoveEffectiveness(mv.type, oppMon.types);
-      if (mult === 0) {
-        return `<span class="eff-pill immune">효과 없음 (0배)</span>`;
-      }
-      if (mult >= 4) {
-        return `<span class="eff-pill x4">🔥 효과 4배!</span>`;
-      }
-      if (mult >= 2) {
-        return `<span class="eff-pill x2">⚡ 효과 2배!</span>`;
-      }
-      if (mult <= 0.25) {
-        return `<span class="eff-pill half">효과 0.25배</span>`;
-      }
-      if (mult < 1) {
-        return `<span class="eff-pill half">효과 0.5배</span>`;
-      }
+      if (mult === 0) return `<span class="eff-pill immune">효과 없음 (0배)</span>`;
+      if (mult >= 4) return `<span class="eff-pill x4">🔥 효과 4배!</span>`;
+      if (mult >= 2) return `<span class="eff-pill x2">⚡ 효과 2배!</span>`;
+      if (mult <= 0.25) return `<span class="eff-pill half">효과 0.25배</span>`;
+      if (mult < 1) return `<span class="eff-pill half">효과 0.5배</span>`;
       return `<span class="eff-pill x1">보통 1배</span>`;
     }
 
-    // Web Audio API 레트로 신스 브금 & 효과음 엔진
     const SoundEngine = (() => {
       let ctx = null;
       let muted = false;
       let bgmTimer = null;
-      let bgmMode = null; // "lobby" | "battle" | null
+      let bgmMode = null;
       let step = 0;
 
       const NOTE_FREQ = {
@@ -1085,7 +1072,7 @@
         }).join("");
 
         const titleText = isGame5
-          ? `🔥 최종 5경기 엔트리 선택 (1~4경기 ${pool.length}마리 진화·새기술 풀 중 5마리)`
+          ? `🔥 2:2 풀세트 5경기 에이스 결정전 (1~4경기 ${pool.length}마리 진화·새기술 풀 중 5마리)`
           : `제${state.roundNum}판 엔트리 선택 (Lv.${state.level} · 6마리 중 5마리)`;
 
         panel.innerHTML = `
