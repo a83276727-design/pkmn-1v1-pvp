@@ -158,23 +158,22 @@
       100% { transform: translateX(0); }
     }
 
+    /* 1~2세대 통일 아트워크 이미지 */
     .pkmn-sprite-pick {
-      width: 64px;
-      height: 64px;
+      width: 72px;
+      height: 72px;
       object-fit: contain;
-      image-rendering: pixelated;
       display: block;
       margin: 4px auto 6px;
-      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.48));
     }
     .pkmn-sprite-battle {
-      width: 96px;
-      height: 96px;
+      width: 108px;
+      height: 108px;
       object-fit: contain;
-      image-rendering: pixelated;
       display: block;
-      margin: 8px auto 2px;
-      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
+      margin: 8px auto 4px;
+      filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.58));
     }
 
     #typeFxLayer {
@@ -186,15 +185,15 @@
     }
     .type-proj {
       position: absolute;
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       transform: translate(-50%, -50%);
-      box-shadow: 0 0 16px currentColor, 0 0 28px currentColor;
+      box-shadow: 0 0 18px currentColor, 0 0 30px currentColor;
       animation: projFly 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .type-proj.fire { background: radial-gradient(circle, #fffbeb 15%, #fb923c 55%, #dc2626 100%); color: #fb923c; }
-    .type-proj.electric { width: 42px; height: 14px; border-radius: 6px; background: linear-gradient(90deg, #fef08a, #facc15, #38bdf8); color: #facc15; }
+    .type-proj.electric { width: 44px; height: 14px; border-radius: 6px; background: linear-gradient(90deg, #fef08a, #facc15, #38bdf8); color: #facc15; }
     .type-proj.water { background: radial-gradient(circle, #e0f2fe 20%, #38bdf8 65%, #0284c7 100%); color: #38bdf8; }
     .type-proj.grass { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; background: radial-gradient(circle, #dcfce7 15%, #4ade80 65%, #15803d 100%); color: #4ade80; }
     .type-proj.ice { border-radius: 8px; background: radial-gradient(circle, #ffffff 20%, #7dd3fc 65%, #0ea5e9 100%); color: #7dd3fc; }
@@ -206,8 +205,8 @@
 
     @keyframes projFly {
       0% { left: var(--sx); top: var(--sy); opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
-      75% { opacity: 1; transform: translate(-50%, -50%) scale(1.22); }
-      100% { left: var(--tx); top: var(--ty); opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+      75% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+      100% { left: var(--tx); top: var(--ty); opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
     }
 
     .fx-popup {
@@ -267,7 +266,7 @@
 
     .grid-cards {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
       gap: 10px;
       margin-top: 10px;
     }
@@ -284,11 +283,10 @@
       background: #172a24;
       box-shadow: 0 0 0 1px #51cf66;
     }
-    .pkmn-pick.fainted { opacity: 0.42; }
 
     .moves-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
       gap: 10px;
       margin-top: 10px;
     }
@@ -299,14 +297,14 @@
       gap: 3px;
       padding: 12px;
     }
-    .move-meta { font-size: 11px; color: #dbe4ff; opacity: 0.9; }
+    .move-meta { font-size: 11px; color: #dbe4ff; opacity: 0.92; }
 
     .log-box {
       background: #0c1020;
       border: 1px solid #252e57;
       border-radius: 10px;
       padding: 10px 12px;
-      max-height: 210px;
+      max-height: 220px;
       overflow-y: auto;
       font-size: 13px;
       line-height: 1.5;
@@ -329,7 +327,7 @@
     <div class="header">
       <div>
         <h1>1~2세대 포켓몬 1:1 실시간 턴제 배틀</h1>
-        <div class="sub">5판 3선승 · 매 판 동일 레벨 변동(15~55) · 레벨별 4기술 · 1~2세대 타입 상성 · 랜덤 6마리 중 5마리 픽</div>
+        <div class="sub">5판 3선승 · 매 판 동일 레벨 변동(15~55) · 1~2세대 전 포켓몬 스탯/맞춤 4기술 · 스피드 선후공 턴제</div>
       </div>
       <div class="badges">
         <div id="roomBadge" class="badge">방 코드: -</div>
@@ -362,65 +360,14 @@
       "강철": "steel"
     };
 
-    const GEN12_NAME_TO_ID = {
-      "이상해씨": 1, "이상해풀": 2, "이상해꽃": 3, "파이리": 4, "리자드": 5, "리자몽": 6,
-      "꼬부기": 7, "어니부기": 8, "거북왕": 9, "캐터피": 10, "단데기": 11, "버터플": 12,
-      "뿔충이": 13, "딱충이": 14, "독침붕": 15, "구구": 16, "피죤": 17, "피죤투": 18,
-      "꼬렛": 19, "레트라": 20, "깨비참": 21, "깨비드릴조": 22, "아보": 23, "아보크": 24,
-      "피카츄": 25, "라이츄": 26, "모래두지": 27, "고지": 28, "니드런♀": 29, "니드리나": 30,
-      "니드퀸": 31, "니드런♂": 32, "니드리노": 33, "니드킹": 34, "삐삐": 35, "픽시": 36,
-      "식스테일": 37, "나인테일": 38, "푸린": 39, "푸크린": 40, "주뱃": 41, "골뱃": 42,
-      "뚜벅초": 43, "냄새꼬": 44, "라플레시아": 45, "파라스": 46, "파라섹트": 47, "콘팡": 48,
-      "도나리": 49, "디그다": 50, "닥트리오": 51, "나옹": 52, "페르시온": 53, "고라파덕": 54,
-      "골덕": 55, "망키": 56, "성원숭이": 57, "가디": 58, "윈디": 59, "발챙이": 60,
-      "슈륙챙이": 61, "강챙이": 62, "캐이시": 63, "윤겔라": 64, "후딘": 65, "알통몬": 66,
-      "근육몬": 67, "괴력몬": 68, "모다피": 69, "우츠동": 70, "우츠보트": 71, "왕눈해": 72,
-      "독파리": 73, "꼬마돌": 74, "데구리": 75, "딱구리": 76, "포니타": 77, "날쌩마": 78,
-      "야돈": 79, "야도란": 80, "코일": 81, "레어코일": 82, "파오리": 83, "두두": 84,
-      "두트리오": 85, "쥬쥬": 86, "쥬레곤": 87, "질퍽이": 88, "질뻐기": 89, "셀러": 90,
-      "파르셀": 91, "고오스": 92, "고우스트": 93, "팬텀": 94, "롱스톤": 95, "슬리프": 96,
-      "슬리퍼": 97, "크랩": 98, "킹크랩": 99, "찌리리공": 100, "붐볼": 101, "아라리": 102,
-      "나시": 103, "탕구리": 104, "텅구리": 105, "시라소니": 106, "홍수몬": 107, "내루미": 108,
-      "또가스": 109, "또도가스": 110, "뿔카노": 111, "코뿌리": 112, "럭키": 113, "덩쿠리": 114,
-      "캥카": 115, "쏘드라": 116, "시드라": 117, "콘치": 118, "왕콘치": 119, "별가사리": 120,
-      "아쿠스타": 121, "마임맨": 122, "스라크": 123, "루주라": 124, "에레브": 125, "마그마": 126,
-      "쁘사이저": 127, "켄타로스": 128, "잉어킹": 129, "갸라도스": 130, "라프라스": 131, "메타몽": 132,
-      "이브이": 133, "샤미드": 134, "쥬피썬더": 135, "부스터": 136, "폴리곤": 137, "암나이트": 138,
-      "암스타": 139, "투구": 140, "투구푸스": 141, "프테라": 142, "잠만보": 143, "프리져": 144,
-      "썬더": 145, "파이어": 146, "미뇽": 147, "신룡": 148, "망나뇽": 149, "뮤츠": 150,
-      "뮤": 151, "치코리타": 152, "베이리프": 153, "메가니움": 154, "브케인": 155, "마그케인": 156,
-      "블레이범": 157, "리아코": 158, "엘리게이": 159, "장크로다일": 160, "꼬리선": 161, "다꼬리": 162,
-      "부우부": 163, "야부엉": 164, "레디바": 165, "레디안": 166, "페이검": 167, "아리아도스": 168,
-      "크로뱃": 169, "초래턴": 170, "랜턴": 171, "피츄": 172, "삐": 173, "푸푸린": 174,
-      "토게피": 175, "토게틱": 176, "네이티": 177, "네이티오": 178, "메리프": 179, "보송송": 180,
-      "전룡": 181, "아르코": 182, "마릴": 183, "마릴리": 184, "꼬지모": 185, "왕구리": 186,
-      "통통코": 187, "두코": 188, "솜솜코": 189, "에이팜": 190, "해너츠": 191, "해루미": 192,
-      "왕자리": 193, "우파": 194, "누오": 195, "에브이": 196, "블래키": 197, "니로우": 198,
-      "야도킹": 199, "무우마": 200, "안농": 201, "마자용": 202, "키링키": 203, "피콘": 204,
-      "쏘콘": 205, "노고치": 206, "글라이거": 207, "강철톤": 208, "블루": 209, "그랑블루": 210,
-      "침바루": 211, "핫삼": 212, "단단지": 213, "헤라크로스": 214, "포푸니": 215, "깜지곰": 216,
-      "링곰": 217, "마그마그": 218, "마그카르고": 219, "꾸꾸리": 220, "메꾸리": 221, "코산호": 222,
-      "총어": 223, "대포무노": 224, "딜리버드": 225, "만타인": 226, "무장조": 227, "델빌": 228,
-      "헬가": 229, "킹드라": 230, "코코리": 231, "코리갑": 232, "폴리곤2": 233, "노라키": 234,
-      "루브도": 235, "배루키": 236, "카포에라": 237, "뽀뽀라": 238, "에레키드": 239, "마그비": 240,
-      "밀탱크": 241, "해피너스": 242, "라이코": 243, "앤테이": 244, "스이쿤": 245, "애버라스": 246,
-      "데기라스": 247, "마기라스": 248, "루기아": 249, "칠색조": 250, "세레비": 251
-    };
-
-    function getPokemonId(mon) {
-      if (!mon) return null;
-      const num = Number(mon.id ?? mon.dexId ?? mon.dex ?? mon.no);
-      if (Number.isFinite(num) && num >= 1 && num <= 251) return num;
-      return GEN12_NAME_TO_ID[String(mon.name || "").trim()] || null;
-    }
-
     function spriteHtml(mon, cls) {
-      const id = getPokemonId(mon);
+      const id = Number(mon?.id);
+      if (!Number.isFinite(id) || id < 1 || id > 251) return "";
       const alt = String(mon?.name || "포켓몬");
-      if (!id) return "";
-      const crystalUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/crystal/${id}.png`;
+      // 1~2세대 전 포켓몬 통일된 공식 아트워크 우선, 실패 시 기본 스프라이트 폴백
+      const primaryUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
       const fallbackUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
-      return `<img class="${cls}" src="${crystalUrl}" alt="${alt}" onerror="if(this.dataset.fb){this.style.display='none';}else{this.dataset.fb='1';this.src='${fallbackUrl}';}" />`;
+      return `<img class="${cls}" src="${primaryUrl}" alt="${alt}" onerror="if(this.dataset.fb){this.style.display='none';}else{this.dataset.fb='1';this.src='${fallbackUrl}';}" />`;
     }
 
     function launchTypeProjectile(isMeAtk, moveType) {
@@ -447,19 +394,11 @@
       proj.style.setProperty("--tx", `${tx}%`);
       proj.style.setProperty("--ty", `${ty}%`);
       layer.appendChild(proj);
-      setTimeout(() => proj.remove(), 460);
+      setTimeout(() => proj.remove(), 450);
     }
 
-    function sendMsg(payload) {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(payload));
-      }
-    }
-
-    function triggerHapticsAndFx(action) {
-      if (!action || action.seq === lastProcessedSeq) return;
-      lastProcessedSeq = action.seq;
-
+    function playSingleActionFx(action) {
+      if (!action) return;
       const root = document.getElementById("appRoot");
       const flash = document.getElementById("hitFlash");
       const isMeAtk = state && state.me && action.attackerIdx === state.me.idx;
@@ -522,6 +461,27 @@
           setTimeout(() => popup.remove(), 950);
         }
       }, 20);
+    }
+
+    function triggerTurnSequenceFx(data) {
+      const queue = Array.isArray(data.turnActions) && data.turnActions.length > 0
+        ? data.turnActions
+        : (data.lastAction ? [data.lastAction] : []);
+      if (queue.length === 0) return;
+
+      const latestSeq = queue[queue.length - 1].seq;
+      if (latestSeq && latestSeq === lastProcessedSeq) return;
+      if (latestSeq) lastProcessedSeq = latestSeq;
+
+      queue.forEach((act, idx) => {
+        setTimeout(() => playSingleActionFx(act), idx * 520);
+      });
+    }
+
+    function sendMsg(payload) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
     }
 
     function hpClass(hp, maxHp) {
@@ -607,7 +567,8 @@
               <div><b>#${m.id} ${m.name}</b> <span style="font-size:11px;color:#74c0fc;">Lv.${m.level}</span></div>
               ${spriteHtml(m, "pkmn-sprite-pick")}
               <div style="margin:4px 0;">${m.types.map(t => `<span class="type-pill">${t}</span>`).join("")}</div>
-              <div style="font-size:11px;color:#ced4da;">HP ${m.maxHp} · 공 ${m.atk} · 특공 ${m.spa} · 속 ${m.spe}</div>
+              <div style="font-size:11px;color:#ced4da;">HP ${m.maxHp} · 공 ${m.atk} · 방 ${m.def}</div>
+              <div style="font-size:11px;color:#ced4da;">특공 ${m.spa} · 특방 ${m.spd} · 속 ${m.spe}</div>
               <div style="font-size:11px;color:#91a7ff;margin-top:4px;">기술: ${moveNames}</div>
             </div>
           `;
@@ -655,11 +616,11 @@
         panel.innerHTML = `
           <div class="arena">
             <div id="fighterMe" class="fighter">
-              <div><b>내 포켓몬 (${me.name})</b> · Lv.${myMon?.level || state.level} ${myMon?.status ? `<span class="status-pill">${statusLabel(myMon.status)}</span>` : ""}</div>
+              <div><b>내 포켓몬 (${me.name})</b> · Lv.${myMon?.level || state.level} · 속 ${myMon?.spe || "-"} ${myMon?.status ? `<span class="status-pill">${statusLabel(myMon.status)}</span>` : ""}</div>
               <div style="margin:4px 0;"><b>${myMon?.name || "-"}</b> ${(myMon?.types || []).map(t => `<span class="type-pill">${t}</span>`).join("")}</div>
               ${spriteHtml(myMon, "pkmn-sprite-battle")}
               <div class="hp-bar"><div class="hp-fill ${hpClass(myMon?.hp, myMon?.maxHp)}" style="width:${myHpPct}%"></div></div>
-              <div style="font-size:12px;">HP ${myMon?.hp || 0} / ${myMon?.maxHp || 0} (${myHpPct}%)</div>
+              <div style="font-size:12px;">HP ${myMon?.hp || 0} / ${myMon?.maxHp || 0} (${myHpPct}%) · 공 ${myMon?.atk || "-"} / 특공 ${myMon?.spa || "-"}</div>
             </div>
 
             <div id="fighterOpp" class="fighter">
@@ -672,7 +633,7 @@
           </div>
 
           <div style="margin-top:14px;">
-            <h3>${me.forcedSwitch ? "기절한 포켓몬을 교체하세요!" : me.actionSubmitted ? "상대 행동을 기다리는 중..." : "기술 선택 (레벨별 4기술)"}</h3>
+            <h3>${me.forcedSwitch ? "기절한 포켓몬을 교체하세요!" : me.actionSubmitted ? "상대 행동을 기다리는 중..." : "기술 선택 (레벨별 4기술 · 스피드 선후공 턴제)"}</h3>
             <div class="moves-grid">${movesHtml}</div>
           </div>
 
@@ -748,9 +709,7 @@
           draftSelected = [];
         }
         render();
-        if (data.lastAction) {
-          triggerHapticsAndFx(data.lastAction);
-        }
+        triggerTurnSequenceFx(data);
       }
     };
 
