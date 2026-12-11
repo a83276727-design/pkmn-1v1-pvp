@@ -363,13 +363,11 @@ function resolveEvolvedSpec(baseId, level) {
   let curId = baseId;
   if (curId === 133 && level >= 24) {
     const eevees = [134, 135, 136, 196, 197];
-    curId = eevees[Math.floor(Math.random() * eevees.length)];
-    return SPECIES_BY_ID.get(curId);
+    return SPECIES_BY_ID.get(eevees[Math.floor(Math.random() * eevees.length)]);
   }
   if (curId === 236 && level >= 20) {
     const tyrogues = [106, 107, 237];
-    curId = tyrogues[Math.floor(Math.random() * tyrogues.length)];
-    return SPECIES_BY_ID.get(curId);
+    return SPECIES_BY_ID.get(tyrogues[Math.floor(Math.random() * tyrogues.length)]);
   }
   if (curId === 44 && level >= 34 && Math.random() < 0.5) {
     return SPECIES_BY_ID.get(182);
