@@ -118,6 +118,8 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-green { background: #2b8a3e; border-color: #37b24d; }
     .btn-green:hover:not(:disabled) { background: #2f9e44; }
+    .btn-amber { background: #d9480f; border-color: #ff922b; }
+    .btn-amber:hover:not(:disabled) { background: #e8590c; }
     .btn-ready.is-ready { background: #e67700; border-color: #fcc419; }
 
     .arena {
@@ -132,6 +134,7 @@
       border-radius: 12px;
       padding: 14px;
       position: relative;
+      overflow: hidden;
       transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
     .fighter.lunge-right { animation: lungeRight 0.28s ease; }
@@ -143,12 +146,12 @@
     }
     @keyframes lungeRight {
       0% { transform: translateX(0); }
-      45% { transform: translateX(26px) scale(1.04); }
+      45% { transform: translateX(28px) scale(1.05); }
       100% { transform: translateX(0); }
     }
     @keyframes lungeLeft {
       0% { transform: translateX(0); }
-      45% { transform: translateX(-26px) scale(1.04); }
+      45% { transform: translateX(-28px) scale(1.05); }
       100% { transform: translateX(0); }
     }
     @keyframes hitRecoil {
@@ -158,7 +161,15 @@
       100% { transform: translateX(0); }
     }
 
-    /* 1~2세대 통일 아트워크 이미지 */
+    /* 포켓몬 아트워크 & 포켓볼 교체 연출 */
+    .sprite-stage {
+      position: relative;
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 6px 0 4px;
+    }
     .pkmn-sprite-pick {
       width: 72px;
       height: 72px;
@@ -172,10 +183,58 @@
       height: 108px;
       object-fit: contain;
       display: block;
-      margin: 8px auto 4px;
       filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.58));
+      transition: transform 0.25s ease, filter 0.25s ease, opacity 0.25s ease;
+    }
+    .pkmn-sprite-battle.recall-anim {
+      animation: pokeballRecall 0.38s ease-in forwards;
+    }
+    .pkmn-sprite-battle.sendout-anim {
+      animation: pokeballSendOut 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes pokeballRecall {
+      0% { transform: scale(1); filter: brightness(1); opacity: 1; }
+      55% { transform: scale(0.45); filter: brightness(3) sepia(1) hue-rotate(-40deg) saturate(5); opacity: 0.9; }
+      100% { transform: scale(0.05) translateY(22px); filter: brightness(4); opacity: 0; }
+    }
+    @keyframes pokeballSendOut {
+      0% { transform: scale(0.08) translateY(24px); filter: brightness(4) saturate(3); opacity: 0; }
+      55% { transform: scale(1.14) translateY(-4px); filter: brightness(1.8); opacity: 1; }
+      100% { transform: scale(1) translateY(0); filter: brightness(1); opacity: 1; }
     }
 
+    .pokeball-fx {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #fa5252 0%, #fa5252 46%, #1e2438 46%, #1e2438 54%, #f8f9fa 54%, #f8f9fa 100%);
+      border: 2px solid #1e2438;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.85);
+      z-index: 25;
+      pointer-events: none;
+      animation: ballBounceFlash 0.65s ease-out forwards;
+    }
+    .pokeball-fx::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid #1e2438;
+      transform: translate(-50%, -50%);
+    }
+    @keyframes ballBounceFlash {
+      0% { transform: translateY(-34px) rotate(-180deg) scale(0.7); opacity: 1; }
+      45% { transform: translateY(10px) rotate(0deg) scale(1.1); opacity: 1; }
+      75% { transform: translateY(4px) scale(1.35); box-shadow: 0 0 32px #fff, 0 0 48px #ffd43b; opacity: 0.95; }
+      100% { transform: translateY(0) scale(0.3); opacity: 0; }
+    }
+
+    /* 특수 기술 투사체 + 물리 기술 타격 이펙트 */
     #typeFxLayer {
       position: absolute;
       inset: 0;
@@ -207,6 +266,63 @@
       0% { left: var(--sx); top: var(--sy); opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
       75% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
       100% { left: var(--tx); top: var(--ty); opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+    }
+
+    /* 물리 타격 전용 할퀴기(슬래시) + 충격파 */
+    .phys-impact-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 26;
+    }
+    .phys-slash {
+      position: absolute;
+      width: 92px;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #fff, #ffd43b, transparent);
+      box-shadow: 0 0 14px #ff922b;
+      animation: slashStrike 0.36s ease-out forwards;
+    }
+    .phys-slash.s1 { transform: rotate(-38deg) translateY(-12px); }
+    .phys-slash.s2 { transform: rotate(-38deg); animation-delay: 0.04s; }
+    .phys-slash.s3 { transform: rotate(-38deg) translateY(12px); animation-delay: 0.08s; }
+    @keyframes slashStrike {
+      0% { opacity: 0; width: 14px; }
+      35% { opacity: 1; width: 105px; }
+      100% { opacity: 0; width: 118px; }
+    }
+    .phys-shockwave {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 224, 102, 0.9);
+      animation: shockRing 0.4s ease-out forwards;
+    }
+    @keyframes shockRing {
+      0% { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+
+    /* 변화기 오라 파동 */
+    .status-aura {
+      position: absolute;
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      border: 3px solid #66d9e8;
+      box-shadow: 0 0 20px #66d9e8;
+      pointer-events: none;
+      z-index: 24;
+      animation: auraPulse 0.55s ease-out forwards;
+    }
+    @keyframes auraPulse {
+      0% { transform: scale(0.5); opacity: 0.95; }
+      100% { transform: scale(1.65); opacity: 0; }
     }
 
     .fx-popup {
@@ -262,6 +378,14 @@
       background: #5c2b29;
       color: #ffa8a8;
       margin-left: 6px;
+    }
+
+    .ko-prompt-banner {
+      background: linear-gradient(135deg, #2b1d4a, #3b1e38);
+      border: 1px solid #fcc419;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 12px;
     }
 
     .grid-cards {
@@ -327,7 +451,7 @@
     <div class="header">
       <div>
         <h1>1~2세대 포켓몬 1:1 실시간 턴제 배틀</h1>
-        <div class="sub">5판 3선승 · 매 판 동일 레벨 변동(15~55) · 1~2세대 전 포켓몬 스탯/맞춤 4기술 · 스피드 선후공 턴제</div>
+        <div class="sub">5판 3선승 · 레벨별 진화체 적용 · 자속기+견제 TM 4기술 · 선발 선택 & 포켓볼 교체 연출</div>
       </div>
       <div class="badges">
         <div id="roomBadge" class="badge">방 코드: -</div>
@@ -360,14 +484,62 @@
       "강철": "steel"
     };
 
-    function spriteHtml(mon, cls) {
+    function spriteHtml(mon, cls, extraCls = "") {
       const id = Number(mon?.id);
       if (!Number.isFinite(id) || id < 1 || id > 251) return "";
       const alt = String(mon?.name || "포켓몬");
-      // 1~2세대 전 포켓몬 통일된 공식 아트워크 우선, 실패 시 기본 스프라이트 폴백
       const primaryUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
       const fallbackUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
-      return `<img class="${cls}" src="${primaryUrl}" alt="${alt}" onerror="if(this.dataset.fb){this.style.display='none';}else{this.dataset.fb='1';this.src='${fallbackUrl}';}" />`;
+      return `<img class="${cls} ${extraCls}" src="${primaryUrl}" alt="${alt}" onerror="if(this.dataset.fb){this.style.display='none';}else{this.dataset.fb='1';this.src='${fallbackUrl}';}" />`;
+    }
+
+    function triggerPokeballFx(isMe, mode) {
+      const card = document.getElementById(isMe ? "fighterMe" : "fighterOpp");
+      const stage = card?.querySelector(".sprite-stage");
+      const img = card?.querySelector(".pkmn-sprite-battle");
+      if (!stage) return;
+
+      if (img) {
+        img.classList.remove("recall-anim", "sendout-anim");
+        void img.offsetWidth;
+        if (mode === "switch") {
+          img.classList.add("recall-anim");
+          setTimeout(() => {
+            img.classList.remove("recall-anim");
+            img.classList.add("sendout-anim");
+          }, 260);
+        } else {
+          img.classList.add("sendout-anim");
+        }
+      }
+
+      const ball = document.createElement("div");
+      ball.className = "pokeball-fx";
+      stage.appendChild(ball);
+      setTimeout(() => ball.remove(), 680);
+    }
+
+    function triggerPhysicalImpact(defEl) {
+      if (!defEl) return;
+      const wrap = document.createElement("div");
+      wrap.className = "phys-impact-wrap";
+      wrap.innerHTML = `
+        <div class="phys-shockwave"></div>
+        <div class="phys-slash s1"></div>
+        <div class="phys-slash s2"></div>
+        <div class="phys-slash s3"></div>
+      `;
+      defEl.appendChild(wrap);
+      setTimeout(() => wrap.remove(), 460);
+    }
+
+    function triggerStatusAura(atkEl) {
+      const stage = atkEl?.querySelector(".sprite-stage");
+      if (!stage) return;
+      const aura = document.createElement("div");
+      aura.className = "status-aura";
+      stage.appendChild(aura);
+      setTimeout(() => aura.remove(), 580);
     }
 
     function launchTypeProjectile(isMeAtk, moveType) {
@@ -399,10 +571,18 @@
 
     function playSingleActionFx(action) {
       if (!action) return;
+      const isMeAct = state && state.me && action.attackerIdx === state.me.idx;
+
+      // 포켓볼 교체 / 선발 출전 연출
+      if (action.kind === "switch" || action.kind === "send_out") {
+        triggerPokeballFx(isMeAct, action.kind);
+        return;
+      }
+
       const root = document.getElementById("appRoot");
       const flash = document.getElementById("hitFlash");
-      const isMeAtk = state && state.me && action.attackerIdx === state.me.idx;
-      const fxType = action.moveType || (isMeAtk ? lastSelectedMoveType : null) || "";
+      const fxType = action.moveType || (isMeAct ? lastSelectedMoveType : null) || "";
+      const isPhysical = action.moveCat === "물리";
 
       if (navigator.vibrate) {
         if (action.ko || action.effectiveness >= 2 || action.isCrit) {
@@ -428,26 +608,34 @@
         flash.classList.add(action.effectiveness >= 2 || action.isCrit ? "active-super" : "active-hit");
       }
 
-      if (!action.isStatusMove) {
-        launchTypeProjectile(isMeAtk, fxType);
+      const meCard = document.getElementById("fighterMe");
+      const oppCard = document.getElementById("fighterOpp");
+      const atkEl = isMeAct ? meCard : oppCard;
+      const defEl = isMeAct ? oppCard : meCard;
+
+      if (action.isStatusMove) {
+        triggerStatusAura(atkEl);
+      } else if (!isPhysical) {
+        // 특수 기술: 원거리 에너지 투사체 발사
+        launchTypeProjectile(isMeAct, fxType);
       }
 
       setTimeout(() => {
-        const meCard = document.getElementById("fighterMe");
-        const oppCard = document.getElementById("fighterOpp");
-        const atkEl = isMeAtk ? meCard : oppCard;
-        const defEl = isMeAtk ? oppCard : meCard;
-
         if (atkEl) {
           atkEl.classList.remove("lunge-right", "lunge-left");
           void atkEl.offsetWidth;
-          atkEl.classList.add(isMeAtk ? "lunge-right" : "lunge-left");
+          atkEl.classList.add(isMeAct ? "lunge-right" : "lunge-left");
         }
 
         if (defEl && !action.missed && !action.isStatusMove) {
           defEl.classList.remove("damaged");
           void defEl.offsetWidth;
           defEl.classList.add("damaged");
+
+          // 물리 기술: 상대 포켓몬 위에 직접 할퀴기 + 충격파 입힘
+          if (isPhysical) {
+            triggerPhysicalImpact(defEl);
+          }
 
           const popup = document.createElement("div");
           popup.className = "fx-popup";
@@ -460,7 +648,7 @@
           defEl.appendChild(popup);
           setTimeout(() => popup.remove(), 950);
         }
-      }, 20);
+      }, isPhysical ? 80 : 30);
     }
 
     function triggerTurnSequenceFx(data) {
@@ -474,7 +662,7 @@
       if (latestSeq) lastProcessedSeq = latestSeq;
 
       queue.forEach((act, idx) => {
-        setTimeout(() => playSingleActionFx(act), idx * 520);
+        setTimeout(() => playSingleActionFx(act), idx * 540);
       });
     }
 
@@ -561,7 +749,7 @@
 
         const cardsHtml = pool.map((m, idx) => {
           const picked = draftSelected.includes(idx);
-          const moveNames = (m.moves || []).map(mv => mv.name).join(", ");
+          const moveNames = (m.moves || []).map(mv => `${mv.name}(${mv.type})`).join(", ");
           return `
             <div class="pkmn-pick ${picked ? "selected" : ""}" onclick="toggleDraft(${idx})">
               <div><b>#${m.id} ${m.name}</b> <span style="font-size:11px;color:#74c0fc;">Lv.${m.level}</span></div>
@@ -575,12 +763,48 @@
         }).join("");
 
         panel.innerHTML = `
-          <h2>제${state.roundNum}판 엔트리 선택 (랜덤 6마리 중 5마리 선택 · Lv.${state.level})</h2>
+          <h2>제${state.roundNum}판 엔트리 선택 (레벨 Lv.${state.level} 진화체 6마리 중 5마리 선택)</h2>
           <p>현재 선택: <b>${draftSelected.length} / 5마리</b></p>
           <div class="grid-cards">${cardsHtml}</div>
           <div class="row" style="margin-top:14px;">
             <button class="btn-green" ${draftSelected.length === 5 ? "" : "disabled"} onclick="submitDraft()">5마리 픽 확정</button>
           </div>
+          <div style="margin-top:14px;">${renderLogs(state.logs)}</div>
+        `;
+        scrollLogBottom();
+        return;
+      }
+
+      // 첫 전투 시작 전 선발 포켓몬 선택 화면
+      if (state.phase === "lead_select") {
+        const team = state.me?.team5 || [];
+        if (state.me?.leadChosen) {
+          panel.innerHTML = `
+            <h2>선발 포켓몬 선택 완료! (제${state.roundNum}판 · Lv.${state.level})</h2>
+            <p>상대가 첫 타자로 내보낼 선발 포켓몬을 고르는 중입니다...</p>
+            ${renderLogs(state.logs)}
+          `;
+          scrollLogBottom();
+          return;
+        }
+
+        const leadCards = team.map((m, idx) => {
+          const moveNames = (m.moves || []).map(mv => mv.name).join(", ");
+          return `
+            <div class="pkmn-pick" onclick="sendMsg({ type: 'CHOOSE_LEAD', index: ${idx} })">
+              <div><b>#${m.id} ${m.name}</b> <span style="font-size:11px;color:#ffd43b;">선발 출전</span></div>
+              ${spriteHtml(m, "pkmn-sprite-pick")}
+              <div style="margin:4px 0;">${m.types.map(t => `<span class="type-pill">${t}</span>`).join("")}</div>
+              <div style="font-size:11px;color:#ced4da;">HP ${m.maxHp} · 속 ${m.spe}</div>
+              <div style="font-size:11px;color:#91a7ff;margin-top:4px;">기술: ${moveNames}</div>
+            </div>
+          `;
+        }).join("");
+
+        panel.innerHTML = `
+          <h2>제${state.roundNum}판 선발 포켓몬 선택 (Lv.${state.level})</h2>
+          <p>첫 전투에 가장 먼저 내보낼 포켓몬 1마리를 선택하세요!</p>
+          <div class="grid-cards">${leadCards}</div>
           <div style="margin-top:14px;">${renderLogs(state.logs)}</div>
         `;
         scrollLogBottom();
@@ -596,8 +820,11 @@
         const myHpPct = myMon ? Math.max(0, Math.round((myMon.hp / myMon.maxHp) * 100)) : 0;
         const oppHpPct = oppMon ? Math.max(0, Math.round((oppMon.hp / oppMon.maxHp) * 100)) : 0;
 
+        const waitingOppSwitch = Boolean(opp?.forcedSwitch || opp?.koBonusPrompt);
+        const lockMoves = me.actionSubmitted || me.forcedSwitch || me.koBonusPrompt || waitingOppSwitch || myMon.fainted;
+
         const movesHtml = (myMon?.moves || []).map((mv, i) => `
-          <button class="move-btn" ${me.actionSubmitted || me.forcedSwitch || myMon.fainted ? "disabled" : ""} onclick="lastSelectedMoveType='${String(mv.type || "").replace(/'/g, "")}'; sendMsg({ type: 'CHOOSE_MOVE', moveIndex: ${i} })">
+          <button class="move-btn" ${lockMoves ? "disabled" : ""} onclick="lastSelectedMoveType='${String(mv.type || "").replace(/'/g, "")}'; sendMsg({ type: 'CHOOSE_MOVE', moveIndex: ${i} })">
             <div><b>${mv.name}</b> <span class="type-pill">${mv.type}</span></div>
             <div class="move-meta">${mv.cat} · 위력 ${mv.power || "-"} · 명중 ${mv.acc}%${mv.priority ? " · 선공기" : ""}</div>
           </button>
@@ -606,19 +833,37 @@
         const partyHtml = (me.team5 || []).map((m, i) => `
           <button
             class="${m.fainted ? "fainted" : ""}"
-            ${m.fainted || i === me.activeIndex || (me.actionSubmitted && !me.forcedSwitch) ? "disabled" : ""}
+            ${m.fainted || i === me.activeIndex || me.koBonusPrompt || (!me.forcedSwitch && (me.actionSubmitted || waitingOppSwitch)) ? "disabled" : ""}
             onclick="sendMsg({ type: 'CHOOSE_SWITCH', index: ${i} })"
           >
             ${m.name} (${m.hp}/${m.maxHp})${i === me.activeIndex ? " [출전중]" : ""}
           </button>
         `).join("");
 
+        const koBonusHtml = me.koBonusPrompt ? `
+          <div class="ko-prompt-banner">
+            <div style="font-weight:700;font-size:15px;color:#ffe066;margin-bottom:8px;">
+              상대 포켓몬이 쓰러졌다! 나도 포켓몬을 교체할까?
+            </div>
+            <div class="row">
+              <button class="btn-green" onclick="sendMsg({ type: 'KO_BONUS_DECISION', wantSwitch: true })">예 (교체한다)</button>
+              <button class="btn-amber" onclick="sendMsg({ type: 'KO_BONUS_DECISION', wantSwitch: false })">아니오 (그대로 싸운다)</button>
+            </div>
+          </div>
+        ` : "";
+
+        let statusGuide = "기술 선택 (레벨별 4기술 · 스피드 선후공 턴제)";
+        if (me.koBonusPrompt) statusGuide = "상대가 교체하는 중입니다. 본인도 교체할지 선택하세요!";
+        else if (me.forcedSwitch) statusGuide = "몬스터볼에서 내보낼 다음 포켓몬을 선택하세요!";
+        else if (waitingOppSwitch) statusGuide = "상대가 다음 포켓몬을 내보내는 중입니다...";
+        else if (me.actionSubmitted) statusGuide = "상대 행동을 기다리는 중...";
+
         panel.innerHTML = `
           <div class="arena">
             <div id="fighterMe" class="fighter">
               <div><b>내 포켓몬 (${me.name})</b> · Lv.${myMon?.level || state.level} · 속 ${myMon?.spe || "-"} ${myMon?.status ? `<span class="status-pill">${statusLabel(myMon.status)}</span>` : ""}</div>
               <div style="margin:4px 0;"><b>${myMon?.name || "-"}</b> ${(myMon?.types || []).map(t => `<span class="type-pill">${t}</span>`).join("")}</div>
-              ${spriteHtml(myMon, "pkmn-sprite-battle")}
+              <div class="sprite-stage">${spriteHtml(myMon, "pkmn-sprite-battle")}</div>
               <div class="hp-bar"><div class="hp-fill ${hpClass(myMon?.hp, myMon?.maxHp)}" style="width:${myHpPct}%"></div></div>
               <div style="font-size:12px;">HP ${myMon?.hp || 0} / ${myMon?.maxHp || 0} (${myHpPct}%) · 공 ${myMon?.atk || "-"} / 특공 ${myMon?.spa || "-"}</div>
             </div>
@@ -626,14 +871,16 @@
             <div id="fighterOpp" class="fighter">
               <div><b>상대 포켓몬 (${opp?.name || "상대"})</b> · 남은 마리 ${opp?.aliveCount ?? 0} / ${opp?.teamCount ?? 5} ${oppMon?.status ? `<span class="status-pill">${statusLabel(oppMon.status)}</span>` : ""}</div>
               <div style="margin:4px 0;"><b>${oppMon?.name || "-"}</b> ${(oppMon?.types || []).map(t => `<span class="type-pill">${t}</span>`).join("")}</div>
-              ${spriteHtml(oppMon, "pkmn-sprite-battle")}
+              <div class="sprite-stage">${spriteHtml(oppMon, "pkmn-sprite-battle")}</div>
               <div class="hp-bar"><div class="hp-fill ${hpClass(oppMon?.hp, oppMon?.maxHp)}" style="width:${oppHpPct}%"></div></div>
               <div style="font-size:12px;">HP ${oppMon?.hp || 0} / ${oppMon?.maxHp || 0} (${oppHpPct}%)</div>
             </div>
           </div>
 
+          ${koBonusHtml}
+
           <div style="margin-top:14px;">
-            <h3>${me.forcedSwitch ? "기절한 포켓몬을 교체하세요!" : me.actionSubmitted ? "상대 행동을 기다리는 중..." : "기술 선택 (레벨별 4기술 · 스피드 선후공 턴제)"}</h3>
+            <h3>${statusGuide}</h3>
             <div class="moves-grid">${movesHtml}</div>
           </div>
 
