@@ -396,7 +396,7 @@ function resolveEvolvedSpec(baseId, level) {
   return SPECIES_BY_ID.get(curId) || SPECIES_BY_ID.get(baseId);
 }
 
-// 기술 데이터베이스 (role: "atk" | "buff" | "status")
+// 기술 데이터베이스
 const MOVES = {
   몸통박치기: { name: "몸통박치기", type: "노말", cat: "물리", role: "atk", power: 40, acc: 100, priority: false },
   할퀴기: { name: "할퀴기", type: "노말", cat: "물리", role: "atk", power: 40, acc: 100, priority: false },
@@ -498,7 +498,6 @@ const MOVES = {
   러스터캐논: { name: "러스터캐논", type: "강철", cat: "특수", role: "atk", power: 85, acc: 100, priority: false }
 };
 
-// 자기 타입과 일치하는 기술머신(TM)만 허용
 const SAME_TYPE_TM_MOVES = {
   노말: ["누르기", "돌진", "이판사판태클", "파괴광선", "트라이어택", "칼춤"],
   불꽃: ["화염방사", "대문자", "플레어드라이브"],
@@ -519,7 +518,6 @@ const SAME_TYPE_TM_MOVES = {
   강철: ["아이언테일", "러스터캐논"]
 };
 
-// 포켓몬 위키 기준 레벨업 습득 기술 테이블: [습득레벨, 기술명]
 const LEARNSET_BY_SPECIES = {
   1: [[1, "몸통박치기"], [1, "울음소리"], [7, "덩굴채찍"], [13, "잎날가르기"], [15, "수면가루"], [27, "기가드레인"], [34, "이판사판태클"], [46, "솔라빔"]],
   2: [[1, "몸통박치기"], [1, "울음소리"], [7, "덩굴채찍"], [13, "잎날가르기"], [22, "수면가루"], [30, "기가드레인"], [38, "이판사판태클"], [54, "솔라빔"]],
@@ -727,7 +725,6 @@ function buildPokemonInstance(baseSpec, level) {
     spaStage: 0,
     status: null,
     fainted: false,
-    // 진화한 최종 종족(id, types) 기준으로 레벨업+자속TM 기술을 새로 세팅
     moves: pickLevelAndSameTypeTmMoves(id, types, level)
   };
 }
@@ -779,7 +776,7 @@ function createPlayer(ws, name, idx) {
     idx,
     name: name || `트레이너${idx + 1}`,
     ready: false,
-    usedBaseIds: [], // 1~4경기에서 고른 기본 종족 누적 (중복 방지 + 5경기 20마리 풀)
+    usedBaseIds: [],
     pool6: [],
     pool20: [],
     isGame5: false,
@@ -806,7 +803,6 @@ function addLog(room, text, cls = "") {
 function startDraftRound(room) {
   room.roundNum += 1;
   const isGame5 = room.roundNum === 5;
-  // 5경기는 최종 진화체 등장 감성을 살리기 위해 Lv.36~55 범위로 설정
   room.level = isGame5
     ? 36 + Math.floor(Math.random() * 20)
     : 15 + Math.floor(Math.random() * 41);
@@ -817,7 +813,7 @@ function startDraftRound(room) {
 
   const allBaseSpecs = [...BASE_FORM_IDS].map(id => SPECIES_BY_ID.get(id)).filter(Boolean);
 
-  room.players.forEach((p, i) => {
+  room.players.forEach((p) => {
     p.ready = false;
     p.isGame5 = isGame5;
     p.draftSubmitted = false;
@@ -834,14 +830,21 @@ function startDraftRound(room) {
     p.pool20 = [];
 
     if (isGame5) {
-      // 1~4경기에서 사용했던 최대 20마리를 5경기 레벨 기준으로 최종 진화 및 새 기술 세팅
-      const historyIds = p.usedBaseIds.slice(0, 20);
+      // 1~4경기에서 사용했던 최대 20마리 확보 (부족할 경우 미사용 후보로 20마리 보충)
+      const historyIds = [...p.usedBaseIds].slice(0, 20);
+      if (historyIds.length < 20) {
+        const usedSet = new Set(historyIds);
+        const extra = allBaseSpecs.filter(s => !usedSet.has(s[0])).sort(() => Math.random() - 0.5);
+        for (const s of extra) {
+          if (historyIds.length >= 20) break;
+          historyIds.push(s[0]);
+        }
+      }
       p.pool20 = historyIds
         .map(baseId => SPECIES_BY_ID.get(baseId))
         .filter(Boolean)
         .map(spec => buildPokemonInstance(spec, room.level));
     } else {
-      // 1~4경기: 이미 픽한 종족(usedBaseIds)을 제외하고 중복 없이 후보 구성
       const usedSet = new Set(p.usedBaseIds);
       const available = allBaseSpecs.filter(s => !usedSet.has(s[0]));
       const candidatePool = available.length >= 6 ? available : allBaseSpecs;
@@ -899,7 +902,7 @@ function executeSingleAction(room, actorIdx, targetIdx, action, seq) {
   const atkMon = actor.team5[actor.activeIndex];
   const defMon = target.team5[target.activeIndex];
 
-  if (!atkMon || atkMon.fainted) return null;
+  if (!atkMon || atkMon.fainted || !defMon) return null;
 
   if (action.kind === "switch") {
     const nextIdx = action.index;
@@ -989,7 +992,7 @@ function executeSingleAction(room, actorIdx, targetIdx, action, seq) {
   }
 
   const { damage, effectiveness, isCrit } = computeDamage(atkMon, defMon, move);
-  if (!defMon || defMon.fainted) return null;
+  if (defMon.fainted) return null;
 
   if (effectiveness === 0) {
     addLog(room, `${defMon.name}에게는 효과가 없는 것 같다...`, "immune");
@@ -1070,11 +1073,6 @@ function checkRoundOrMatchEnd(room) {
   const p1Alive = room.players[1].team5.some(m => !m.fainted);
 
   if (!p0Alive || !p1Alive) {
-    const winnerIdx = p0Alive ? 0 : 1;
-    room.scores[winnerIdx] = (room.scores[winnerIdx] || 0) + 1;
-    const winnerName = room.players[winnerIdx].name;
-    addLog(room, `제${room.roundNum}판 승자: ${winnerName}! (현재 스코어 ${room.scores[0]} : ${room.scores[1]})`, "win");
-
     room.players.forEach(p => {
       p.ready = false;
       p.forcedSwitch = false;
@@ -1084,6 +1082,17 @@ function checkRoundOrMatchEnd(room) {
       p.pendingAction = null;
       p.actionSubmitted = false;
     });
+
+    if (!p0Alive && !p1Alive) {
+      addLog(room, `제${room.roundNum}판은 양쪽 포켓몬이 동시에 쓰러져 무승부 처리되었습니다! (현재 스코어 ${room.scores[0]} : ${room.scores[1]})`, "warn");
+      room.phase = "round_end";
+      return true;
+    }
+
+    const winnerIdx = p0Alive ? 0 : 1;
+    room.scores[winnerIdx] = (room.scores[winnerIdx] || 0) + 1;
+    const winnerName = room.players[winnerIdx].name;
+    addLog(room, `제${room.roundNum}판 승자: ${winnerName}! (현재 스코어 ${room.scores[0]} : ${room.scores[1]})`, "win");
 
     if (room.scores[winnerIdx] >= 3 || room.roundNum >= 5) {
       room.phase = "match_over";
@@ -1141,8 +1150,8 @@ function tryResolveSimultaneousKoSwitch(room) {
   const p0 = room.players[0];
   const p1 = room.players[1];
 
-  const need0 = p0.forcedSwitch || p0.koBonusPrompt;
-  const need1 = p1.forcedSwitch || p1.koBonusPrompt;
+  const need0 = p0.forcedSwitch || p0.koBonusPrompt || (p0.koBonusResolved && p0.stagedSwitchIndex === null && p0.wantsBonusSwitch);
+  const need1 = p1.forcedSwitch || p1.koBonusPrompt || (p1.koBonusResolved && p1.stagedSwitchIndex === null && p1.wantsBonusSwitch);
   if (need0 || need1) return false;
 
   const queue = [];
@@ -1175,6 +1184,7 @@ function tryResolveSimultaneousKoSwitch(room) {
     }
     p.stagedSwitchIndex = null;
     p.koBonusResolved = false;
+    p.wantsBonusSwitch = false;
     p.pendingAction = null;
     p.actionSubmitted = false;
   });
@@ -1203,8 +1213,8 @@ function resolveTurn(room) {
   } else if (a1.kind === "switch" && a0.kind !== "switch") {
     order.push([1, 0, a1], [0, 1, a0]);
   } else {
-    const m0 = p0.team5[p0.activeIndex]?.moves?.[a0.moveIndex];
-    const m1 = p1.team5[p1.activeIndex]?.moves?.[a1.moveIndex];
+    const m0 = a0.kind === "move" ? p0.team5[p0.activeIndex]?.moves?.[a0.moveIndex] : null;
+    const m1 = a1.kind === "move" ? p1.team5[p1.activeIndex]?.moves?.[a1.moveIndex] : null;
     const prio0 = (a0.kind === "switch" || m0?.priority) ? 1 : 0;
     const prio1 = (a1.kind === "switch" || m1?.priority) ? 1 : 0;
 
@@ -1251,8 +1261,8 @@ function broadcastRoom(room) {
     const oppAliveCount = opp ? opp.team5.filter(m => !m.fainted).length : 0;
 
     const koSwitchPending = Boolean(
-      p.forcedSwitch || p.koBonusPrompt || p.stagedSwitchIndex !== null ||
-      (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.stagedSwitchIndex !== null))
+      p.forcedSwitch || p.koBonusPrompt || p.wantsBonusSwitch || p.stagedSwitchIndex !== null ||
+      (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.wantsBonusSwitch || opp.stagedSwitchIndex !== null))
     );
 
     const payload = {
@@ -1283,6 +1293,7 @@ function broadcastRoom(room) {
         forcedSwitch: p.forcedSwitch,
         koBonusPrompt: p.koBonusPrompt,
         koBonusResolved: p.koBonusResolved,
+        wantsBonusSwitch: Boolean(p.wantsBonusSwitch),
         stagedSwitchIndex: p.stagedSwitchIndex
       },
       opp: opp
@@ -1457,11 +1468,13 @@ wss.on("connection", (ws) => {
       if (!me.koBonusPrompt) return;
       const wantSwitch = Boolean(msg.wantSwitch);
       me.koBonusPrompt = false;
+      me.koBonusResolved = true;
       if (wantSwitch) {
+        me.wantsBonusSwitch = true;
         addLog(room, `${me.name}님도 교체할 포켓몬을 고르고 있습니다.`, "sys");
       } else {
+        me.wantsBonusSwitch = false;
         me.stagedSwitchIndex = null;
-        me.koBonusResolved = true;
         addLog(room, `${me.name}님은 현재 포켓몬을 유지합니다.`, "sys");
         tryResolveSimultaneousKoSwitch(room);
       }
@@ -1472,8 +1485,8 @@ wss.on("connection", (ws) => {
     if (msg.type === "CHOOSE_MOVE" && room.phase === "battle") {
       const opp = room.players[1 - ws.playerIdx];
       const koSwitchActive = Boolean(
-        me.forcedSwitch || me.koBonusPrompt || me.stagedSwitchIndex !== null ||
-        (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.stagedSwitchIndex !== null))
+        me.forcedSwitch || me.koBonusPrompt || me.wantsBonusSwitch || me.stagedSwitchIndex !== null ||
+        (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.wantsBonusSwitch || opp.stagedSwitchIndex !== null))
       );
       if (koSwitchActive || me.actionSubmitted) return;
 
@@ -1499,14 +1512,15 @@ wss.on("connection", (ws) => {
 
       const opp = room.players[1 - ws.playerIdx];
       const isKoSwitchFlow = Boolean(
-        me.forcedSwitch || me.koBonusResolved ||
-        (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.stagedSwitchIndex !== null))
+        me.forcedSwitch || me.wantsBonusSwitch ||
+        (opp && (opp.forcedSwitch || opp.koBonusPrompt || opp.wantsBonusSwitch || opp.stagedSwitchIndex !== null))
       );
 
       if (isKoSwitchFlow && !me.koBonusPrompt && me.stagedSwitchIndex === null) {
         me.stagedSwitchIndex = targetIdx;
         me.forcedSwitch = false;
-        me.koBonusResolved = false;
+        me.wantsBonusSwitch = false;
+        me.koBonusResolved = true;
         tryResolveSimultaneousKoSwitch(room);
         broadcastRoom(room);
         return;
