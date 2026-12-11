@@ -98,7 +98,7 @@ const MOVES = {
 
   전기쇼크: { name: "전기쇼크", type: "전기", power: 40, acc: 100, cat: "특수", paraChance: 0.1 },
   번개펀치: { name: "번개펀치", type: "전기", power: 75, acc: 100, cat: "물리", paraChance: 0.15 },
-  10만볼트: { name: "10만볼트", type: "전기", power: 90, acc: 100, cat: "특수", paraChance: 0.15 },
+  "10만볼트": { name: "10만볼트", type: "전기", power: 90, acc: 100, cat: "특수", paraChance: 0.15 },
   번개: { name: "번개", type: "전기", power: 115, acc: 75, cat: "특수", paraChance: 0.25 },
   전자포: { name: "전자포", type: "전기", power: 100, acc: 70, cat: "특수", paraChance: 0.8 },
 
