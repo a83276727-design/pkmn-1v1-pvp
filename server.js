@@ -1,694 +1,470 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const WebSocket = require("ws");
+const { WebSocketServer } = require("ws");
 
-const PORT = process.env.PORT || 3000;
-const ROUND_LEVELS = [15, 25, 35, 45, 55];
+const PORT = process.env.PORT || 10000;
+const PUBLIC_DIR = path.join(__dirname, "public");
 
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml"
+};
+
+const server = http.createServer((req, res) => {
+  const urlPath = (req.url || "/").split("?")[0];
+  let filePath = path.join(PUBLIC_DIR, urlPath === "/" ? "index.html" : urlPath);
+
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+
+  fs.stat(filePath, (err, stat) => {
+    if (err || !stat.isFile()) {
+      filePath = path.join(PUBLIC_DIR, "index.html");
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    fs.createReadStream(filePath).pipe(res);
+  });
+});
+
+// 1~2세대 타입 상성표 (공격타입 -> 방어타입 배율)
+// 미기재 조합은 1배
 const TYPE_CHART = {
-  "노말":   { "바위": 0.5, "고스트": 0, "강철": 0.5 },
-  "불꽃":   { "불꽃": 0.5, "물": 0.5, "풀": 2, "얼음": 2, "벌레": 2, "바위": 0.5, "드래곤": 0.5, "강철": 2 },
-  "물":     { "불꽃": 2, "물": 0.5, "풀": 0.5, "땅": 2, "바위": 2, "드래곤": 0.5 },
-  "풀":     { "불꽃": 0.5, "물": 2, "풀": 0.5, "독": 0.5, "땅": 2, "비행": 0.5, "벌레": 0.5, "바위": 2, "드래곤": 0.5, "강철": 0.5 },
-  "전기":   { "물": 2, "풀": 0.5, "전기": 0.5, "땅": 0, "비행": 2, "드래곤": 0.5 },
-  "얼음":   { "불꽃": 0.5, "물": 0.5, "풀": 2, "얼음": 0.5, "땅": 2, "비행": 2, "드래곤": 2, "강철": 0.5 },
-  "격투":   { "노말": 2, "얼음": 2, "독": 0.5, "비행": 0.5, "에스퍼": 0.5, "벌레": 0.5, "바위": 2, "고스트": 0, "악": 2, "강철": 2 },
-  "독":     { "풀": 2, "독": 0.5, "땅": 0.5, "바위": 0.5, "고스트": 0.5, "강철": 0 },
-  "땅":     { "불꽃": 2, "풀": 0.5, "전기": 2, "독": 2, "비행": 0, "벌레": 0.5, "바위": 2, "강철": 2 },
-  "비행":   { "풀": 2, "전기": 0.5, "격투": 2, "벌레": 2, "바위": 0.5, "강철": 0.5 },
-  "에스퍼": { "격투": 2, "독": 2, "에스퍼": 0.5, "악": 0, "강철": 0.5 },
-  "벌레":   { "불꽃": 0.5, "풀": 2, "격투": 0.5, "독": 0.5, "비행": 0.5, "에스퍼": 2, "고스트": 0.5, "악": 2, "강철": 0.5 },
-  "바위":   { "불꽃": 2, "얼음": 2, "격투": 0.5, "땅": 0.5, "비행": 2, "벌레": 2, "강철": 0.5 },
-  "고스트": { "노말": 0, "에스퍼": 2, "고스트": 2, "악": 0.5 },
-  "드래곤": { "드래곤": 2, "강철": 0.5 },
-  "악":     { "격투": 0.5, "에스퍼": 2, "고스트": 2, "악": 0.5 },
-  "강철":   { "불꽃": 0.5, "물": 0.5, "전기": 0.5, "얼음": 2, "바위": 2, "강철": 0.5 }
+  노말: { 바위: 0.5, 강철: 0.5, 고스트: 0 },
+  불: { 풀: 2, 얼음: 2, 벌레: 2, 강철: 2, 불: 0.5, 물: 0.5, 바위: 0.5, 드래곤: 0.5 },
+  물: { 불: 2, 땅: 2, 바위: 2, 물: 0.5, 풀: 0.5, 드래곤: 0.5 },
+  풀: { 물: 2, 땅: 2, 바위: 2, 불: 0.5, 풀: 0.5, 독: 0.5, 비행: 0.5, 벌레: 0.5, 드래곤: 0.5, 강철: 0.5 },
+  전기: { 물: 2, 비행: 2, 풀: 0.5, 전기: 0.5, 드래곤: 0.5, 땅: 0 },
+  얼음: { 풀: 2, 땅: 2, 비행: 2, 드래곤: 2, 불: 0.5, 물: 0.5, 얼음: 0.5, 강철: 0.5 },
+  격투: { 노말: 2, 얼음: 2, 바위: 2, 악: 2, 강철: 2, 독: 0.5, 비행: 0.5, 에스퍼: 0.5, 벌레: 0.5, 고스트: 0 },
+  독: { 풀: 2, 독: 0.5, 땅: 0.5, 바위: 0.5, 고스트: 0.5, 강철: 0 },
+  땅: { 불: 2, 전기: 2, 독: 2, 바위: 2, 강철: 2, 풀: 0.5, 벌레: 0.5, 비행: 0 },
+  비행: { 풀: 2, 격투: 2, 벌레: 2, 전기: 0.5, 바위: 0.5, 강철: 0.5 },
+  에스퍼: { 격투: 2, 독: 2, 에스퍼: 0.5, 강철: 0.5, 악: 0 },
+  벌레: { 풀: 2, 에스퍼: 2, 악: 2, 불: 0.5, 격투: 0.5, 독: 0.5, 비행: 0.5, 고스트: 0.5, 강철: 0.5 },
+  바위: { 불: 2, 얼음: 2, 비행: 2, 벌레: 2, 격투: 0.5, 땅: 0.5, 강철: 0.5 },
+  고스트: { 에스퍼: 2, 고스트: 2, 악: 0.5, 강철: 0.5, 노말: 0 },
+  드래곤: { 드래곤: 2, 강철: 0.5 },
+  악: { 에스퍼: 2, 고스트: 2, 격투: 0.5, 악: 0.5, 강철: 0.5 },
+  강철: { 얼음: 2, 바위: 2, 불: 0.5, 물: 0.5, 전기: 0.5, 강철: 0.5 }
 };
 
-const MOVES = {
-  "몸통박치기": { type: "노말", cat: "phys", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "할퀴기":     { type: "노말", cat: "phys", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "막치기":     { type: "노말", cat: "phys", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "전광석화":   { type: "노말", cat: "phys", pow: 40, acc: 100, prio: 1, learnLv: 1 },
-  "불꽃세례":   { type: "불꽃", cat: "spec", pow: 40, acc: 100, prio: 0, eff: { status: "BRN", chance: 10 }, learnLv: 1 },
-  "물대포":     { type: "물",   cat: "spec", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "덩굴채찍":   { type: "풀",   cat: "phys", pow: 45, acc: 100, prio: 0, learnLv: 1 },
-  "흡수":       { type: "풀",   cat: "spec", pow: 35, acc: 100, prio: 0, drain: 0.5, learnLv: 1 },
-  "전기쇼크":   { type: "전기", cat: "spec", pow: 40, acc: 100, prio: 0, eff: { status: "PAR", chance: 10 }, learnLv: 1 },
-  "눈싸라기":   { type: "얼음", cat: "spec", pow: 40, acc: 100, prio: 0, eff: { status: "FRZ", chance: 10 }, learnLv: 1 },
-  "태권당수":   { type: "격투", cat: "phys", pow: 50, acc: 100, prio: 0, crit: 1, learnLv: 1 },
-  "마하펀치":   { type: "격투", cat: "phys", pow: 40, acc: 100, prio: 1, learnLv: 1 },
-  "독침":       { type: "독",   cat: "phys", pow: 35, acc: 100, prio: 0, eff: { status: "PSN", chance: 30 }, learnLv: 1 },
-  "용해액":     { type: "독",   cat: "spec", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "진흙뿌리기": { type: "땅",   cat: "spec", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "바람일으키기":{ type: "비행", cat: "spec", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "쪼기":       { type: "비행", cat: "phys", pow: 40, acc: 100, prio: 0, learnLv: 1 },
-  "염동력":     { type: "에스퍼", cat: "spec", pow: 50, acc: 100, prio: 0, learnLv: 1 },
-  "연속자르기": { type: "벌레", cat: "phys", pow: 40, acc: 95,  prio: 0, learnLv: 1 },
-  "바위떨구기": { type: "바위", cat: "phys", pow: 50, acc: 90,  prio: 0, learnLv: 1 },
-  "핥기":       { type: "고스트", cat: "phys", pow: 35, acc: 100, prio: 0, eff: { status: "PAR", chance: 30 }, learnLv: 1 },
-  "용의분노":   { type: "드래곤", cat: "spec", pow: 45, acc: 100, prio: 0, learnLv: 1 },
-  "물기":       { type: "악",   cat: "phys", pow: 60, acc: 100, prio: 0, learnLv: 8 },
-  "메탈크로우": { type: "강철", cat: "phys", pow: 50, acc: 95,  prio: 0, eff: { selfStat: "atk", stage: 1, chance: 15 }, learnLv: 8 },
-  "돌진":       { type: "노말", cat: "phys", pow: 75, acc: 90,  prio: 0, learnLv: 16 },
-  "베어가르기": { type: "노말", cat: "phys", pow: 70, acc: 100, prio: 0, crit: 1, learnLv: 20 },
-  "화염자동차": { type: "불꽃", cat: "phys", pow: 65, acc: 100, prio: 0, eff: { status: "BRN", chance: 10 }, learnLv: 18 },
-  "불꽃펀치":   { type: "불꽃", cat: "phys", pow: 75, acc: 100, prio: 0, eff: { status: "BRN", chance: 10 }, learnLv: 25 },
-  "거품광선":   { type: "물",   cat: "spec", pow: 65, acc: 100, prio: 0, learnLv: 17 },
-  "잎날가르기": { type: "풀",   cat: "phys", pow: 60, acc: 95,  prio: 0, crit: 1, learnLv: 16 },
-  "메가드레인": { type: "풀",   cat: "spec", pow: 55, acc: 100, prio: 0, drain: 0.5, learnLv: 18 },
-  "스파크":     { type: "전기", cat: "phys", pow: 65, acc: 100, prio: 0, eff: { status: "PAR", chance: 30 }, learnLv: 18 },
-  "번개펀치":   { type: "전기", cat: "phys", pow: 75, acc: 100, prio: 0, eff: { status: "PAR", chance: 10 }, learnLv: 25 },
-  "얼다바람":   { type: "얼음", cat: "spec", pow: 55, acc: 95,  prio: 0, eff: { foeStat: "spe", stage: -1, chance: 100 }, learnLv: 17 },
-  "냉동펀치":   { type: "얼음", cat: "phys", pow: 75, acc: 100, prio: 0, eff: { status: "FRZ", chance: 10 }, learnLv: 25 },
-  "발차기":     { type: "격투", cat: "phys", pow: 65, acc: 100, prio: 0, learnLv: 18 },
-  "깨트리기":   { type: "격투", cat: "phys", pow: 75, acc: 100, prio: 0, learnLv: 26 },
-  "오물공격":   { type: "독",   cat: "spec", pow: 65, acc: 100, prio: 0, eff: { status: "PSN", chance: 30 }, learnLv: 20 },
-  "뼈다귀부메랑":{ type: "땅",  cat: "phys", pow: 80, acc: 90,  prio: 0, learnLv: 22 },
-  "구멍파기":   { type: "땅",   cat: "phys", pow: 80, acc: 100, prio: 0, learnLv: 24 },
-  "날개치기":   { type: "비행", cat: "phys", pow: 60, acc: 100, prio: 0, learnLv: 16 },
-  "회전부리":   { type: "비행", cat: "phys", pow: 80, acc: 100, prio: 0, learnLv: 28 },
-  "환상빔":     { type: "에스퍼", cat: "spec", pow: 65, acc: 100, prio: 0, learnLv: 18 },
-  "흡혈":       { type: "벌레", cat: "phys", pow: 65, acc: 100, prio: 0, drain: 0.5, learnLv: 22 },
-  "바위깨기":   { type: "바위", cat: "phys", pow: 75, acc: 90,  prio: 0, learnLv: 24 },
-  "나이트헤드": { type: "고스트", cat: "spec", pow: 65, acc: 100, prio: 0, learnLv: 18 },
-  "용의숨결":   { type: "드래곤", cat: "spec", pow: 65, acc: 100, prio: 0, eff: { status: "PAR", chance: 30 }, learnLv: 22 },
-  "깨물어부수기":{ type: "악",  cat: "phys", pow: 80, acc: 100, prio: 0, eff: { foeStat: "def", stage: -1, chance: 20 }, learnLv: 27 },
-  "강철날개":   { type: "강철", cat: "phys", pow: 70, acc: 95,  prio: 0, eff: { selfStat: "def", stage: 1, chance: 15 }, learnLv: 26 },
-  "누르기":     { type: "노말", cat: "phys", pow: 85, acc: 100, prio: 0, eff: { status: "PAR", chance: 30 }, learnLv: 32 },
-  "이판사판태클":{ type: "노말", cat: "phys", pow: 105, acc: 100, prio: 0, recoil: 0.25, learnLv: 42 },
-  "신속":       { type: "노말", cat: "phys", pow: 80, acc: 100, prio: 2, learnLv: 44 },
-  "화염방사":   { type: "불꽃", cat: "spec", pow: 90, acc: 100, prio: 0, eff: { status: "BRN", chance: 10 }, learnLv: 35 },
-  "파도타기":   { type: "물",   cat: "spec", pow: 90, acc: 100, prio: 0, learnLv: 35 },
-  "폭포오르기": { type: "물",   cat: "phys", pow: 80, acc: 100, prio: 0, learnLv: 34 },
-  "기가드레인": { type: "풀",   cat: "spec", pow: 75, acc: 100, prio: 0, drain: 0.5, learnLv: 34 },
-  "10만볼트":   { type: "전기", cat: "spec", pow: 90, acc: 100, prio: 0, eff: { status: "PAR", chance: 10 }, learnLv: 35 },
-  "냉동빔":     { type: "얼음", cat: "spec", pow: 90, acc: 100, prio: 0, eff: { status: "FRZ", chance: 10 }, learnLv: 36 },
-  "크로스촙":   { type: "격투", cat: "phys", pow: 100, acc: 85, prio: 0, crit: 1, learnLv: 40 },
-  "파동탄":     { type: "격투", cat: "spec", pow: 85,  acc: 100, prio: 0, learnLv: 36 },
-  "오물폭탄":   { type: "독",   cat: "spec", pow: 90, acc: 100, prio: 0, eff: { status: "PSN", chance: 30 }, learnLv: 36 },
-  "지진":       { type: "땅",   cat: "phys", pow: 100, acc: 100, prio: 0, learnLv: 38 },
-  "공중날기":   { type: "비행", cat: "phys", pow: 90, acc: 95,  prio: 0, learnLv: 35 },
-  "사이코키네시스":{ type: "에스퍼", cat: "spec", pow: 90, acc: 100, prio: 0, eff: { foeStat: "spd", stage: -1, chance: 15 }, learnLv: 36 },
-  "메가혼":     { type: "벌레", cat: "phys", pow: 110, acc: 85, prio: 0, learnLv: 44 },
-  "스톤샤워":   { type: "바위", cat: "phys", pow: 75, acc: 90,  prio: 0, learnLv: 34 },
-  "원시의힘":   { type: "바위", cat: "spec", pow: 65, acc: 100, prio: 0, eff: { allUp: 10 }, learnLv: 30 },
-  "섀도볼":     { type: "고스트", cat: "spec", pow: 80, acc: 100, prio: 0, eff: { foeStat: "spd", stage: -1, chance: 20 }, learnLv: 35 },
-  "역린":       { type: "드래곤", cat: "phys", pow: 110, acc: 100, prio: 0, learnLv: 45 },
-  "아이언테일": { type: "강철", cat: "phys", pow: 100, acc: 80, prio: 0, eff: { foeStat: "def", stage: -1, chance: 30 }, learnLv: 38 },
-  "파괴광선":   { type: "노말", cat: "spec", pow: 135, acc: 90, prio: 0, learnLv: 52 },
-  "불대문자":   { type: "불꽃", cat: "spec", pow: 110, acc: 85, prio: 0, eff: { status: "BRN", chance: 15 }, learnLv: 48 },
-  "성스러운불꽃":{ type: "불꽃", cat: "phys", pow: 100, acc: 95, prio: 0, eff: { status: "BRN", chance: 50 }, learnLv: 50 },
-  "하이드로펌프":{ type: "물",  cat: "spec", pow: 110, acc: 80, prio: 0, learnLv: 48 },
-  "에어로블라스트":{ type: "비행", cat: "spec", pow: 100, acc: 95, prio: 0, crit: 1, learnLv: 50 },
-  "솔라빔":     { type: "풀",   cat: "spec", pow: 120, acc: 100, prio: 0, learnLv: 48 },
-  "번개":       { type: "전기", cat: "spec", pow: 110, acc: 75, prio: 0, eff: { status: "PAR", chance: 30 }, learnLv: 48 },
-  "눈보라":     { type: "얼음", cat: "spec", pow: 110, acc: 75, prio: 0, eff: { status: "FRZ", chance: 15 }, learnLv: 48 },
-  "울음소리":   { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, foeStat: "atk", stage: -1, learnLv: 1 },
-  "꼬리흔들기": { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, foeStat: "def", stage: -1, learnLv: 1 },
-  "단단해지기": { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, selfStat: "def", stage: 1, learnLv: 1 },
-  "성장":       { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, selfStat: "spa", stage: 1, learnLv: 8 },
-  "칼춤":       { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, selfStat: "atk", stage: 2, learnLv: 28 },
-  "HP회복":     { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, heal: 0.5, learnLv: 24 },
-  "아침햇살":   { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, heal: 0.5, learnLv: 28 },
-  "광합성":     { type: "풀",   cat: "stat", pow: 0, acc: 100, prio: 0, heal: 0.5, learnLv: 28 },
-  "달의불빛":   { type: "노말", cat: "stat", pow: 0, acc: 100, prio: 0, heal: 0.5, learnLv: 28 },
-  "전기자석파": { type: "전기", cat: "stat", pow: 0, acc: 90,  prio: 0, status: "PAR", learnLv: 14 },
-  "도깨비불":   { type: "불꽃", cat: "stat", pow: 0, acc: 85,  prio: 0, status: "BRN", learnLv: 20 },
-  "맹독":       { type: "독",   cat: "stat", pow: 0, acc: 90,  prio: 0, status: "PSN", learnLv: 22 },
-  "수면가루":   { type: "풀",   cat: "stat", pow: 0, acc: 75,  prio: 0, status: "SLP", learnLv: 14 },
-  "최면술":     { type: "에스퍼", cat: "stat", pow: 0, acc: 70, prio: 0, status: "SLP", learnLv: 14 },
-  "고속이동":   { type: "에스퍼", cat: "stat", pow: 0, acc: 100, prio: 0, selfStat: "spe", stage: 2, learnLv: 22 },
-  "명상":       { type: "에스퍼", cat: "stat", pow: 0, acc: 100, prio: 0, selfStat: "spa", stage: 1, selfStat2: "spd", stage2: 1, learnLv: 26 },
-  "발버둥":     { type: "노말", cat: "phys", pow: 50, acc: 100, prio: 0, recoil: 0.25, learnLv: 1 }
-};
-
-const GEN12_POKEDEX = [
-  [1,"이상해씨",["풀","독"],1,[45,49,49,65,65,45],["덩굴채찍","흡수","잎날가르기","메가드레인","기가드레인","솔라빔","용해액","수면가루","성장","광합성"]],
-  [2,"이상해풀",["풀","독"],16,[60,62,63,80,80,60],["덩굴채찍","잎날가르기","메가드레인","기가드레인","솔라빔","용해액","수면가루","성장","광합성"]],
-  [3,"이상해꽃",["풀","독"],32,[80,82,83,100,100,80],["잎날가르기","기가드레인","솔라빔","수면가루","성장","광합성"]],
-  [4,"파이리",["불꽃"],1,[39,52,43,60,50,65],["할퀴기","불꽃세례","화염자동차","화염방사","불대문자","불꽃펀치","메탈크로우","물기","베어가르기","용의분노","울음소리"]],
-  [5,"리자드",["불꽃"],16,[58,64,58,80,65,80],["불꽃세례","화염자동차","화염방사","불대문자","불꽃펀치","메탈크로우","베어가르기","용의분노","울음소리"]],
-  [6,"리자몽",["불꽃","비행"],36,[78,84,78,109,85,100],["화염방사","불대문자","불꽃펀치","날개치기","공중날기","용의숨결","메탈크로우","베어가르기","칼춤"]],
-  [7,"꼬부기",["물"],1,[44,48,65,50,64,43],["몸통박치기","물대포","거품광선","파도타기","하이드로펌프","냉동빔","물기","단단해지기","꼬리흔들기"]],
-  [8,"어니부기",["물"],16,[59,63,80,65,80,58],["물대포","거품광선","파도타기","하이드로펌프","냉동빔","냉동펀치","물기","단단해지기"]],
-  [9,"거북왕",["물"],36,[79,83,100,85,105,78],["파도타기","하이드로펌프","냉동빔","냉동펀치","깨물어부수기","단단해지기"]],
-  [12,"버터플",["벌레","비행"],10,[60,45,50,80,80,70],["바람일으키기","염동력","환상빔","메가드레인","수면가루"]],
-  [15,"독침붕",["벌레","독"],10,[65,80,40,45,80,75],["독침","연속자르기","흡혈","칼춤","고속이동"]],
-  [18,"피죤투",["노말","비행"],36,[83,80,75,70,70,91],["전광석화","날개치기","공중날기","이판사판태클","파괴광선","강철날개","고속이동"]],
-  [20,"레트라",["노말"],20,[55,81,60,50,70,97],["전광석화","물기","깨물어부수기","이판사판태클","파괴광선","아이언테일","10만볼트","냉동빔"]],
-  [22,"깨비드릴조",["노말","비행"],20,[65,90,65,61,61,100],["쪼기","전광석화","회전부리","공중날기","이판사판태클","파괴광선","강철날개","고속이동"]],
-  [24,"아보크",["독"],22,[60,85,69,65,79,80],["용해액","물기","깨물어부수기","맹독"]],
-  [25,"피카츄",["전기"],1,[35,55,30,50,40,90],["전광석화","전기쇼크","스파크","10만볼트","번개","번개펀치","전기자석파","고속이동"]],
-  [26,"라이츄",["전기"],22,[60,90,55,90,80,100],["전광석화","10만볼트","번개","번개펀치","전기자석파","고속이동"]],
-  [28,"고지",["땅"],22,[75,100,110,45,55,65],["구멍파기","지진","베어가르기","칼춤"]],
-  [31,"니드퀸",["독","땅"],32,[90,82,87,75,85,76],["지진","깨물어부수기"]],
-  [34,"니드킹",["독","땅"],32,[81,92,77,85,75,85],["지진"]],
-  [36,"픽시",["노말"],22,[95,70,73,85,90,60],["누르기","이판사판태클","냉동빔","10만볼트","화염방사","사이코키네시스","섀도볼","달의불빛"]],
-  [38,"나인테일",["불꽃"],24,[73,76,75,81,100,100],["전광석화","화염방사","불대문자","도깨비불"]],
-  [40,"푸크린",["노말"],22,[140,70,45,75,50,45],["누르기","이판사판태클","파괴광선","냉동빔","10만볼트","화염방사","섀도볼","전기자석파"]],
-  [42,"골뱃",["독","비행"],22,[75,80,70,65,75,90],["물기","깨물어부수기","날개치기","공중날기"]],
-  [45,"라플레시아",["풀","독"],32,[75,80,85,100,90,50],["기가드레인","솔라빔","수면가루","달의불빛"]],
-  [51,"닥트리오",["땅"],26,[35,80,50,50,70,120],["구멍파기","지진","베어가르기"]],
-  [53,"페르시온",["노말"],28,[65,70,60,65,65,115],["물기","깨물어부수기","베어가르기","누르기","10만볼트","섀도볼","아이언테일","파괴광선"]],
-  [55,"골덕",["물"],33,[80,82,78,95,80,85],["파도타기","하이드로펌프","냉동빔","냉동펀치"]],
-  [57,"성원숭",["격투"],28,[65,105,60,60,70,95],["태권당수","발차기","크로스촙"]],
-  [59,"윈디",["불꽃"],28,[90,110,80,100,80,95],["깨물어부수기","화염방사","불대문자","신속","고속이동"]],
-  [62,"강챙이",["물","격투"],35,[90,85,95,70,90,70],["파도타기","하이드로펌프","깨트리기","크로스촙","냉동빔","냉동펀치","최면술"]],
-  [65,"후딘",["에스퍼"],36,[55,50,45,135,85,120],["사이코키네시스","HP회복"]],
-  [68,"괴력몬",["격투"],38,[90,130,80,65,85,55],["깨트리기","크로스촙"]],
-  [71,"우츠보트",["풀","독"],32,[80,105,65,100,60,70],["잎날가르기","기가드레인","솔라빔","수면가루","칼춤"]],
-  [73,"독파리",["물","독"],30,[80,70,65,80,120,100],["파도타기","하이드로펌프","냉동빔"]],
-  [76,"딱구리",["바위","땅"],36,[80,110,130,55,65,45],["바위깨기","스톤샤워","지진","단단해지기"]],
-  [78,"날쌩마",["불꽃"],40,[65,100,70,80,80,105],["화염방사","불대문자","고속이동","최면술"]],
-  [80,"야도란",["물","에스퍼"],37,[95,75,110,100,80,30],["파도타기","하이드로펌프","사이코키네시스","냉동빔"]],
-  [82,"레어코일",["전기","강철"],30,[50,60,95,120,70,70],["스파크","10만볼트","번개","전기자석파"]],
-  [85,"두트리오",["노말","비행"],31,[60,110,70,60,60,100],["전광석화","회전부리","공중날기","이판사판태클","파괴광선","강철날개","고속이동"]],
-  [87,"쥬레곤",["물","얼음"],34,[90,70,80,70,95,70],["파도타기","하이드로펌프","냉동빔","눈보라"]],
-  [91,"파르셀",["물","얼음"],28,[50,95,180,85,45,70],["파도타기","하이드로펌프","냉동빔","눈보라","단단해지기"]],
-  [94,"팬텀",["고스트","독"],38,[60,65,60,130,75,110],["섀도볼","최면술"]],
-  [95,"롱스톤",["바위","땅"],1,[35,45,160,30,45,70],["몸통박치기","바위떨구기","바위깨기","스톤샤워","구멍파기","지진","단단해지기"]],
-  [97,"슬리퍼",["에스퍼"],26,[85,73,70,73,115,67],["환상빔","사이코키네시스","최면술","명상"]],
-  [99,"킹크랩",["물"],28,[55,130,115,50,50,75],["파도타기","하이드로펌프","메탈크로우","냉동빔","칼춤"]],
-  [101,"붐볼",["전기"],30,[60,50,70,80,80,140],["스파크","10만볼트","번개","전기자석파"]],
-  [103,"나시",["풀","에스퍼"],28,[95,95,85,125,65,55],["기가드레인","솔라빔","사이코키네시스","수면가루"]],
-  [105,"텅구리",["땅"],28,[60,80,110,50,80,45],["뼈다귀부메랑","지진","칼춤"]],
-  [106,"시라소몬",["격투"],20,[50,120,53,35,110,87],["마하펀치","발차기","깨트리기","크로스촙"]],
-  [107,"홍수몬",["격투"],20,[50,105,79,35,110,76],["마하펀치","깨트리기"]],
-  [110,"또도가스",["독"],35,[65,90,120,85,70,60],["도깨비불","맹독"]],
-  [112,"코뿌리",["땅","바위"],42,[105,130,120,45,45,40],["스톤샤워","지진"]],
-  [115,"캥카",["노말"],1,[105,95,80,40,80,90],["물기","깨물어부수기","누르기","이판사판태클","지진","스톤샤워","불꽃펀치","냉동펀치","번개펀치"]],
-  [121,"아쿠스타",["물","에스퍼"],28,[60,75,85,100,85,115],["파도타기","하이드로펌프","사이코키네시스","냉동빔","HP회복"]],
-  [122,"마임맨",["에스퍼"],1,[40,45,65,100,120,90],["염동력","환상빔","사이코키네시스","명상"]],
-  [123,"스라크",["벌레","비행"],1,[70,110,80,55,80,105],["전광석화","연속자르기","날개치기","공중날기","베어가르기","칼춤","고속이동"]],
-  [124,"루주라",["얼음","에스퍼"],1,[65,50,35,115,95,95],["눈싸라기","얼다바람","냉동빔","눈보라","염동력","사이코키네시스"]],
-  [125,"에레브",["전기"],30,[65,83,57,95,85,105],["전광석화","번개펀치","10만볼트","번개","전기자석파"]],
-  [126,"마그마",["불꽃"],30,[65,95,57,100,85,93],["불꽃펀치","화염방사","불대문자","도깨비불"]],
-  [127,"쁘사이저",["벌레"],1,[65,125,100,55,70,85],["연속자르기","베어가르기","칼춤"]],
-  [128,"켄타로스",["노말"],1,[75,100,95,40,70,110],["돌진","누르기","이판사판태클","파괴광선","지진","스톤샤워","아이언테일","10만볼트","냉동빔"]],
-  [130,"갸라도스",["물","비행"],20,[95,125,79,60,100,81],["물기","깨물어부수기","폭포오르기","파도타기","하이드로펌프","냉동빔"]],
-  [131,"라프라스",["물","얼음"],1,[130,85,80,85,95,60],["물대포","파도타기","하이드로펌프","얼다바람","냉동빔","눈보라"]],
-  [134,"샤미드",["물"],22,[130,65,60,110,95,65],["전광석화","물대포","거품광선","파도타기","하이드로펌프","냉동빔","물기"]],
-  [135,"쥬피썬더",["전기"],22,[65,65,60,110,95,130],["전광석화","전기쇼크","10만볼트","번개","물기","전기자석파","고속이동"]],
-  [136,"부스터",["불꽃"],22,[65,130,60,95,110,65],["전광석화","불꽃세례","화염방사","불대문자","물기"]],
-  [139,"암스타",["바위","물"],40,[70,60,125,115,70,55],["파도타기","하이드로펌프","원시의힘","냉동빔"]],
-  [141,"투구푸스",["바위","물"],40,[60,115,105,65,70,80],["폭포오르기","파도타기","원시의힘","스톤샤워","베어가르기","칼춤"]],
-  [142,"프테라",["바위","비행"],1,[80,105,65,60,75,130],["물기","깨물어부수기","날개치기","공중날기","원시의힘","스톤샤워","고속이동"]],
-  [143,"잠만보",["노말"],1,[160,110,65,65,110,30],["누르기","이판사판태클","파괴광선","지진","스톤샤워","깨물어부수기","섀도볼","불꽃펀치"]],
-  [144,"프리져",["얼음","비행"],42,[90,85,100,95,125,85],["냉동빔","눈보라","공중날기","고속이동"]],
-  [145,"썬더",["전기","비행"],42,[90,90,85,125,90,100],["10만볼트","번개","회전부리","공중날기","전기자석파","고속이동"]],
-  [146,"파이어",["불꽃","비행"],42,[90,100,90,125,85,90],["화염방사","불대문자","날개치기","공중날기","도깨비불","고속이동"]],
-  [148,"신뇽",["드래곤"],30,[61,84,65,70,70,70],["용의숨결","역린","전기자석파","고속이동"]],
-  [149,"망나뇽",["드래곤","비행"],55,[91,134,95,100,100,80],["역린","용의숨결","날개치기","공중날기","신속"]],
-  [150,"뮤츠",["에스퍼"],50,[106,110,90,154,90,130],["사이코키네시스","HP회복","명상"]],
-  [151,"뮤",["에스퍼"],40,[100,100,100,100,100,100],["사이코키네시스","칼춤","명상"]],
-  [154,"메가니움",["풀"],32,[80,82,100,83,100,80],["잎날가르기","기가드레인","솔라빔","광합성","칼춤"]],
-  [157,"블레이범",["불꽃"],36,[78,84,78,109,85,100],["화염방사","불대문자","불꽃펀치"]],
-  [160,"장크로다일",["물"],30,[85,105,100,79,83,78],["깨물어부수기","파도타기","하이드로펌프","냉동빔","냉동펀치"]],
-  [162,"다꼬리",["노말"],15,[85,76,64,45,55,90],["전광석화","누르기","이판사판태클","10만볼트","냉동빔","화염방사","섀도볼","아이언테일"]],
-  [164,"야부엉",["노말","비행"],20,[100,50,50,76,96,70],["환상빔","사이코키네시스","날개치기","공중날기","강철날개","섀도볼","최면술"]],
-  [169,"크로뱃",["독","비행"],32,[85,90,80,70,80,130],["깨물어부수기","날개치기","공중날기"]],
-  [171,"랜턴",["물","전기"],27,[125,58,58,76,76,67],["파도타기","하이드로펌프","스파크","10만볼트","번개","냉동빔","전기자석파"]],
-  [176,"토게틱",["노말","비행"],22,[55,40,85,80,105,40],["공중날기","아침햇살"]],
-  [178,"네이티오",["에스퍼","비행"],25,[65,75,70,95,70,95],["회전부리","공중날기","사이코키네시스"]],
-  [181,"전룡",["전기"],30,[90,75,75,115,90,55],["번개펀치","10만볼트","번개","전기자석파"]],
-  [182,"아르코",["풀"],32,[75,80,85,90,100,50],["잎날가르기","기가드레인","솔라빔","수면가루","광합성"]],
-  [184,"마릴리",["물"],18,[100,50,80,50,80,50],["거품광선","파도타기","하이드로펌프","냉동빔","냉동펀치"]],
-  [185,"꼬지모",["바위"],1,[70,100,115,30,65,30],["바위떨구기","바위깨기","스톤샤워"]],
-  [186,"왕구리",["물"],35,[90,75,75,90,100,70],["파도타기","하이드로펌프","냉동빔","최면술"]],
-  [189,"솜솜코",["풀","비행"],27,[75,55,70,55,85,110],["기가드레인","솔라빔","공중날기","수면가루","광합성"]],
-  [192,"해루미",["풀"],22,[75,75,55,105,85,30],["잎날가르기","기가드레인","솔라빔","성장","광합성"]],
-  [195,"누오",["물","땅"],20,[95,85,85,65,65,35],["파도타기","하이드로펌프","구멍파기","지진","냉동빔","냉동펀치"]],
-  [196,"에브이",["에스퍼"],26,[65,65,60,130,95,110],["전광석화","염동력","환상빔","사이코키네시스","물기","아침햇살"]],
-  [197,"블래키",["악"],26,[95,65,110,60,130,65],["전광석화","물기","깨물어부수기","달의불빛"]],
-  [198,"니로우",["악","비행"],1,[60,85,42,85,42,91],["쪼기","회전부리","공중날기","물기","깨물어부수기"]],
-  [199,"야도킹",["물","에스퍼"],35,[95,75,80,100,110,30],["파도타기","하이드로펌프","사이코키네시스","냉동빔","명상"]],
-  [200,"무우마",["고스트"],1,[60,60,60,85,85,85],["핥기","나이트헤드","섀도볼","전기자석파"]],
-  [202,"마자용",["에스퍼"],15,[190,33,58,33,58,33],["몸통박치기","사이코키네시스"]],
-  [203,"키링키",["노말","에스퍼"],1,[70,80,65,90,65,85],["물기","깨물어부수기","염동력","환상빔","사이코키네시스","고속이동"]],
-  [205,"쏘콘",["벌레","강철"],31,[75,90,140,60,60,40],["연속자르기"]],
-  [207,"글라이거",["땅","비행"],1,[65,75,105,35,65,85],["독침","날개치기","구멍파기","지진","베어가르기","연속자르기","전광석화"]],
-  [208,"강철톤",["강철","땅"],35,[75,85,200,55,65,30],["아이언테일","지진","깨물어부수기"]],
-  [210,"그랑블루",["노말"],23,[90,120,75,60,60,45],["깨물어부수기","누르기","이판사판태클"]],
-  [212,"핫삼",["벌레","강철"],35,[70,130,100,55,80,65],["메탈크로우","강철날개","연속자르기","전광석화","베어가르기","칼춤","고속이동"]],
-  [214,"헤라크로스",["벌레","격투"],1,[80,125,75,40,95,85],["메가혼","연속자르기","깨트리기"]],
-  [215,"포푸니",["악","얼음"],1,[55,95,55,35,75,115],["할퀴기","전광석화","물기","깨물어부수기","얼다바람","냉동펀치","냉동빔","메탈크로우","베어가르기"]],
-  [217,"링곰",["노말"],30,[90,130,75,75,75,55],["베어가르기","누르기","이판사판태클","파괴광선"]],
-  [219,"마그카르고",["불꽃","바위"],38,[50,50,120,80,80,30],["화염방사","불대문자","바위깨기","스톤샤워","원시의힘"]],
-  [221,"메꾸리",["얼음","땅"],33,[100,100,80,60,60,50],["얼다바람","냉동빔","눈보라","지진"]],
-  [224,"대포무노",["물"],25,[75,105,75,105,75,45],["파도타기","하이드로펌프","냉동빔"]],
-  [226,"만타인",["물","비행"],1,[65,40,70,80,140,70],["거품광선","파도타기","하이드로펌프","날개치기","냉동빔","눈보라","고속이동"]],
-  [227,"무장조",["강철","비행"],1,[65,80,140,40,70,70],["쪼기","회전부리","공중날기","강철날개","바위깨기","고속이동"]],
-  [229,"헬가",["악","불꽃"],24,[75,90,50,110,80,95],["화염방사","불대문자","깨물어부수기"]],
-  [230,"킹드라",["물","드래곤"],42,[75,95,95,95,95,85],["파도타기","하이드로펌프","용의숨결","역린","냉동빔","눈보라","고속이동"]],
-  [232,"코리갑",["땅"],25,[90,120,120,60,60,50],["지진"]],
-  [233,"폴리곤2",["노말"],32,[85,80,90,105,95,60],["환상빔","사이코키네시스","10만볼트","냉동빔","파괴광선","HP회복","전기자석파"]],
-  [237,"카포에라",["격투"],20,[50,95,95,35,110,70],["전광석화","마하펀치","발차기","깨트리기","구멍파기","고속이동"]],
-  [241,"밀탱크",["노말"],1,[95,80,105,40,70,100],["누르기","이판사판태클","지진","스톤샤워","섀도볼","아이언테일","HP회복"]],
-  [242,"해피너스",["노말"],32,[255,10,10,75,135,55],["누르기","냉동빔","10만볼트","화염방사","사이코키네시스","섀도볼","HP회복","맹독"]],
-  [243,"라이코",["전기"],45,[90,85,75,115,100,115],["10만볼트","번개","깨물어부수기","전광석화","전기자석파"]],
-  [244,"앤테이",["불꽃"],45,[115,115,85,90,75,100],["화염방사","불대문자","깨물어부수기","도깨비불"]],
-  [245,"스이쿤",["물"],45,[100,75,115,90,115,85],["파도타기","하이드로펌프","냉동빔","눈보라","깨물어부수기"]],
-  [248,"마기라스",["바위","악"],55,[100,134,110,95,100,61],["깨물어부수기","스톤샤워"]],
-  [249,"루기아",["에스퍼","비행"],55,[106,90,130,90,154,110],["에어로블라스트","사이코키네시스","하이드로펌프","HP회복"]],
-  [250,"칠색조",["불꽃","비행"],55,[106,130,90,110,154,90],["성스러운불꽃","불대문자","공중날기","HP회복"]],
-  [251,"세레비",["에스퍼","풀"],45,[100,100,100,100,100,100],["사이코키네시스","기가드레인","솔라빔","HP회복"]]
-];
-
-function calcStat(base, lv, isHp) {
-  const iv = 15;
-  const evBonus = Math.floor(lv * 0.4);
-  if (isHp) return Math.floor(((base * 2 + iv + evBonus) * lv) / 100) + lv + 10;
-  return Math.floor(((base * 2 + iv + evBonus) * lv) / 100) + 5;
-}
-
-function randInt(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function shuffle(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function buildMovesForLevel(species, lv) {
-  const [, , types, , bs, pool] = species;
-  const eligible = pool.filter(n => MOVES[n] && MOVES[n].learnLv <= lv);
-  const attacks = eligible.filter(n => MOVES[n].cat !== "stat");
-  const statuses = eligible.filter(n => MOVES[n].cat === "stat");
-
-  const scored = attacks.sort((a, b) => {
-    const ma = MOVES[a], mb = MOVES[b];
-    const sa = ma.pow * (types.includes(ma.type) ? 1.3 : 1.0) + ma.learnLv * 0.5;
-    const sb = mb.pow * (types.includes(mb.type) ? 1.3 : 1.0) + mb.learnLv * 0.5;
-    return sb - sa;
-  });
-
-  const chosen = [];
-  for (const m of scored.slice(0, 3)) {
-    if (!chosen.includes(m)) chosen.push(m);
-  }
-  if (statuses.length > 0 && chosen.length < 4) {
-    chosen.push(statuses[statuses.length - 1]);
-  }
-  for (const m of scored) {
-    if (chosen.length >= 4) break;
-    if (!chosen.includes(m)) chosen.push(m);
-  }
-  if (chosen.length === 0) chosen.push("몸통박치기");
-  return chosen.slice(0, 4);
-}
-
-function createDraftPoolForLevel(lv) {
-  const eligible = GEN12_POKEDEX.filter(p => p[3] <= lv);
-  const sourcePool = eligible.length >= 6 ? eligible : GEN12_POKEDEX;
-  const picked = shuffle(sourcePool).slice(0, 6);
-
-  return picked.map((sp, idx) => {
-    const [id, name, types, , bs] = sp;
-    const maxHp = calcStat(bs[0], lv, true);
-    return {
-      uid: `m_${lv}_${id}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      id,
-      name,
-      types: [...types],
-      lv,
-      maxHp,
-      hp: maxHp,
-      stats: {
-        atk: calcStat(bs[1], lv, false),
-        def: calcStat(bs[2], lv, false),
-        spa: calcStat(bs[3], lv, false),
-        spd: calcStat(bs[4], lv, false),
-        spe: calcStat(bs[5], lv, false)
-      },
-      stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-      status: null,
-      sleepTurns: 0,
-      moves: buildMovesForLevel(sp, lv),
-      moveUses: {}
-    };
-  });
-}
-
-function generateRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 6; i++) code += chars[randInt(0, chars.length - 1)];
-  return code;
-}
-
-const rooms = new Map();
-
-function createRoom(code) {
-  const levelOrder = shuffle(ROUND_LEVELS);
-  const room = {
-    code,
-    players: [],
-    phase: "lobby",
-    roundNum: 0,
-    maxWins: 3,
-    levelOrder,
-    currentLevel: null,
-    wins: [0, 0],
-    turn: 1,
-    logs: []
-  };
-  rooms.set(code, room);
-  return room;
-}
-
-function pushLog(room, text, cls = "") {
-  room.logs.push({ text, cls });
-  if (room.logs.length > 120) room.logs.shift();
-}
-
-function getStageMult(stage) {
-  return stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage);
-}
-
-function getEffectiveStat(mon, statName) {
-  let val = mon.stats[statName] * getStageMult(mon.stages[statName]);
-  if (statName === "spe" && mon.status === "PAR") val *= 0.5;
-  if (statName === "atk" && mon.status === "BRN") val *= 0.65;
-  return Math.max(1, Math.floor(val));
-}
-
-function getEffectiveness(moveType, defTypes) {
+function getTypeEffectiveness(moveType, defTypes) {
   let mult = 1;
   const row = TYPE_CHART[moveType] || {};
-  for (const dt of defTypes) {
-    if (Object.prototype.hasOwnProperty.call(row, dt)) mult *= row[dt];
+  for (const t of defTypes) {
+    if (Object.prototype.hasOwnProperty.call(row, t)) {
+      mult *= row[t];
+    }
   }
   return mult;
 }
 
-function canStatusHit(moveName, target) {
-  if (moveName === "전기자석파" && target.types.includes("땅")) return false;
-  if (moveName === "수면가루" && target.types.includes("풀")) return false;
-  const st = MOVES[moveName]?.status;
-  if (!st) return false;
-  if (st === "BRN" && target.types.includes("불꽃")) return false;
-  if (st === "PAR" && target.types.includes("전기")) return false;
-  if (st === "PSN" && (target.types.includes("독") || target.types.includes("강철"))) return false;
-  if (st === "FRZ" && target.types.includes("얼음")) return false;
-  return true;
-}
+// 기술 데이터베이스
+const MOVES = {
+  몸통박치기: { name: "몸통박치기", type: "노말", power: 40, acc: 100, cat: "물리" },
+  할퀴기: { name: "할퀴기", type: "노말", power: 40, acc: 100, cat: "물리" },
+  전광석화: { name: "전광석화", type: "노말", power: 40, acc: 100, cat: "물리", priority: 1 },
+  깨물어부수기: { name: "깨물어부수기", type: "악", power: 80, acc: 100, cat: "물리", defDrop: 1 },
+  누르기: { name: "누르기", type: "노말", power: 85, acc: 100, cat: "물리", paraChance: 0.25 },
+  파괴광선: { name: "파괴광선", type: "노말", power: 120, acc: 85, cat: "특수" },
+  은혜갚기: { name: "은혜갚기", type: "노말", power: 95, acc: 100, cat: "물리" },
+  삼색펀치_불꽃: { name: "불꽃펀치", type: "불", power: 75, acc: 100, cat: "물리", burnChance: 0.15 },
+  불꽃세례: { name: "불꽃세례", type: "불", power: 40, acc: 100, cat: "특수", burnChance: 0.1 },
+  화염방사: { name: "화염방사", type: "불", power: 90, acc: 100, cat: "특수", burnChance: 0.15 },
+  불대문자: { name: "불대문자", type: "불", power: 115, acc: 85, cat: "특수", burnChance: 0.2 },
+  신성불꽃: { name: "신성불꽃", type: "불", power: 100, acc: 95, cat: "물리", burnChance: 0.45 },
 
-function applyStageChange(room, mon, stat, delta, prefix) {
-  const prev = mon.stages[stat];
-  const next = Math.max(-6, Math.min(6, prev + delta));
-  mon.stages[stat] = next;
-  const label = { atk: "공격", def: "방어", spa: "특공", spd: "특방", spe: "스피드" }[stat];
-  if (next === prev) {
-    pushLog(room, `${prefix} ${mon.name}의 ${label}은(는) 더 이상 변하지 않는다!`);
-  } else if (delta > 0) {
-    pushLog(room, `${prefix} ${mon.name}의 ${label}이(가) 올랐다! (${next > 0 ? "+" + next : next})`, "super");
-  } else {
-    pushLog(room, `${prefix} ${mon.name}의 ${label}이(가) 떨어졌다! (${next})`, "weak");
-  }
-}
+  물대포: { name: "물대포", type: "물", power: 40, acc: 100, cat: "특수" },
+  거품광선: { name: "거품광선", type: "물", power: 65, acc: 100, cat: "특수" },
+  파도타기: { name: "파도타기", type: "물", power: 90, acc: 100, cat: "특수" },
+  하이드로펌프: { name: "하이드로펌프", type: "물", power: 115, acc: 80, cat: "특수" },
+  폭포오르기: { name: "폭포오르기", type: "물", power: 80, acc: 100, cat: "물리" },
+  소용돌이: { name: "소용돌이", type: "물", power: 55, acc: 95, cat: "특수" },
 
-function tryInflictStatus(room, target, status, prefix) {
-  if (target.status || target.hp <= 0) return;
-  if (status === "BRN" && target.types.includes("불꽃")) return;
-  if (status === "PAR" && target.types.includes("전기")) return;
-  if (status === "PSN" && (target.types.includes("독") || target.types.includes("강철"))) return;
-  if (status === "FRZ" && target.types.includes("얼음")) return;
-  target.status = status;
-  if (status === "SLP") target.sleepTurns = randInt(1, 3);
-  const textMap = {
-    BRN: "화상을 입었다!",
-    PAR: "마비되었다!",
-    PSN: "독에 걸렸다!",
-    SLP: "잠들어 버렸다!",
-    FRZ: "꽁꽁 얼어붙었다!"
+  덩굴채찍: { name: "덩굴채찍", type: "풀", power: 45, acc: 100, cat: "물리" },
+  잎날가르기: { name: "잎날가르기", type: "풀", power: 60, acc: 95, cat: "물리", highCrit: true },
+  솔라빔: { name: "솔라빔", type: "풀", power: 110, acc: 90, cat: "특수" },
+  기가드레인: { name: "기가드레인", type: "풀", power: 75, acc: 100, cat: "특수", drain: 0.5 },
+
+  전기쇼크: { name: "전기쇼크", type: "전기", power: 40, acc: 100, cat: "특수", paraChance: 0.1 },
+  번개펀치: { name: "번개펀치", type: "전기", power: 75, acc: 100, cat: "물리", paraChance: 0.15 },
+  10만볼트: { name: "10만볼트", type: "전기", power: 90, acc: 100, cat: "특수", paraChance: 0.15 },
+  번개: { name: "번개", type: "전기", power: 115, acc: 75, cat: "특수", paraChance: 0.25 },
+  전자포: { name: "전자포", type: "전기", power: 100, acc: 70, cat: "특수", paraChance: 0.8 },
+
+  냉동빔: { name: "냉동빔", type: "얼음", power: 90, acc: 100, cat: "특수" },
+  눈보라: { name: "눈보라", type: "얼음", power: 110, acc: 75, cat: "특수" },
+  냉동펀치: { name: "냉동펀치", type: "얼음", power: 75, acc: 100, cat: "물리" },
+  얼음뭉치: { name: "얼음뭉치", type: "얼음", power: 45, acc: 100, cat: "물리", priority: 1 },
+
+  무릎차기: { name: "무릎차기", type: "격투", power: 70, acc: 95, cat: "물리" },
+  지구던지기: { name: "지구던지기", type: "격투", power: 75, acc: 100, cat: "물리" },
+  크로스촙: { name: "크로스촙", type: "격투", power: 100, acc: 85, cat: "물리", highCrit: true },
+  메가혼: { name: "메가혼", type: "벌레", power: 120, acc: 85, cat: "물리" },
+  시그널빔: { name: "시그널빔", type: "벌레", power: 75, acc: 100, cat: "특수" },
+  연속자르기: { name: "연속자르기", type: "벌레", power: 65, acc: 95, cat: "물리" },
+
+  오물폭탄: { name: "오물폭탄", type: "독", power: 90, acc: 100, cat: "특수", psnChance: 0.3 },
+  독찌르기: { name: "독찌르기", type: "독", power: 65, acc: 100, cat: "물리", psnChance: 0.3 },
+
+  구멍파기: { name: "구멍파기", type: "땅", power: 80, acc: 100, cat: "물리" },
+  지진: { name: "지진", type: "땅", power: 100, acc: 100, cat: "물리" },
+  진흙뿌리기: { name: "진흙뿌리기", type: "땅", power: 40, acc: 100, cat: "특수" },
+
+  제비반환: { name: "제비반환", type: "비행", power: 65, acc: 100, cat: "물리" },
+  공중날기: { name: "공중날기", type: "비행", power: 90, acc: 95, cat: "물리" },
+  에어로블라스트: { name: "에어로블라스트", type: "비행", power: 100, acc: 95, cat: "특수", highCrit: true },
+  폭풍: { name: "폭풍", type: "비행", power: 105, acc: 80, cat: "특수" },
+
+  사이코키네시스: { name: "사이코키네시스", type: "에스퍼", power: 90, acc: 100, cat: "특수", spDefDrop: 1 },
+  환상빔: { name: "환상빔", type: "에스퍼", power: 65, acc: 100, cat: "특수" },
+  미래예지: { name: "미래예지", type: "에스퍼", power: 100, acc: 95, cat: "특수" },
+
+  섀도볼: { name: "섀도볼", type: "고스트", power: 80, acc: 100, cat: "특수", spDefDrop: 1 },
+  병목치기: { name: "병목치기", type: "고스트", power: 55, acc: 100, cat: "물리" },
+
+  암석봉인: { name: "암석봉인", type: "바위", power: 60, acc: 90, cat: "물리" },
+  스톤샤워: { name: "스톤샤워", type: "바위", power: 80, acc: 90, cat: "물리" },
+  원시의힘: { name: "원시의힘", type: "바위", power: 65, acc: 100, cat: "특수" },
+
+  아이언테일: { name: "아이언테일", type: "강철", power: 100, acc: 80, cat: "물리", defDrop: 1 },
+  메탈크로우: { name: "메탈크로우", type: "강철", power: 55, acc: 95, cat: "물리", atkUp: 1 },
+  강철날개: { name: "강철날개", type: "강철", power: 75, acc: 90, cat: "물리" },
+
+  용의숨결: { name: "용의숨결", type: "드래곤", power: 65, acc: 100, cat: "특수", paraChance: 0.2 },
+  역린: { name: "역린", type: "드래곤", power: 110, acc: 90, cat: "물리" },
+
+  악의파동: { name: "악의파동", type: "악", power: 80, acc: 100, cat: "특수" },
+  바크아웃: { name: "바크아웃", type: "악", power: 60, acc: 95, cat: "특수", spAtkDrop: 1 },
+  기습: { name: "기습", type: "악", power: 70, acc: 100, cat: "물리", priority: 1 },
+
+  // 회복/버프/디버프 기술(위력 0 또는 보조)
+  치유파동_회복: { name: "아침햇살", type: "노말", power: 0, acc: 100, cat: "변화", healRatio: 0.5 },
+  달의빛_회복: { name: "달의빛", type: "노말", power: 0, acc: 100, cat: "변화", healRatio: 0.5 },
+  우유마시기: { name: "우유마시기", type: "노말", power: 0, acc: 100, cat: "변화", healRatio: 0.5 },
+  칼춤: { name: "칼춤", type: "노말", power: 0, acc: 100, cat: "변화", atkUp: 2 },
+  고속이동: { name: "고속이동", type: "에스퍼", power: 0, acc: 100, cat: "변화", spdUp: 2 },
+  명상: { name: "명상", type: "에스퍼", power: 0, acc: 100, cat: "변화", spAtkUp: 1, spDefUp: 1 },
+  단단해지기: { name: "단단해지기", type: "노말", power: 0, acc: 100, cat: "변화", defUp: 1 },
+  도발_위협: { name: "으르렁거리기", type: "악", power: 0, acc: 100, cat: "변화", atkDrop: 1 }
+};
+
+function defaultMovesForTypes(types, role = "balanced") {
+  const mainType = types[0];
+  const subType = types[1];
+  const typeAttackMap = {
+    노말: ["몸통박치기", "전광석화", "누르기", "파괴광선"],
+    불: ["불꽃세례", "삼색펀치_불꽃", "화염방사", "불대문자"],
+    물: ["물대포", "거품광선", "파도타기", "하이드로펌프"],
+    풀: ["덩굴채찍", "잎날가르기", "기가드레인", "솔라빔"],
+    전기: ["전기쇼크", "번개펀치", "10만볼트", "번개"],
+    얼음: ["얼음뭉치", "냉동펀치", "냉동빔", "눈보라"],
+    격투: ["무릎차기", "지구던지기", "크로스촙", "역린"],
+    독: ["독찌르기", "오물폭탄", "섀도볼", "몸통박치기"],
+    땅: ["진흙뿌리기", "구멍파기", "지진", "스톤샤워"],
+    비행: ["제비반환", "강철날개", "공중날기", "폭풍"],
+    에스퍼: ["환상빔", "사이코키네시스", "미래예지", "섀도볼"],
+    벌레: ["연속자르기", "시그널빔", "메가혼", "지진"],
+    바위: ["암석봉인", "원시의힘", "스톤샤워", "지진"],
+    고스트: ["병목치기", "섀도볼", "사이코키네시스", "악의파동"],
+    드래곤: ["용의숨결", "화염방사", "파도타기", "역린"],
+    악: ["기습", "바크아웃", "깨물어부수기", "악의파동"],
+    강철: ["메탈크로우", "강철날개", "아이언테일", "지진"]
   };
-  pushLog(room, `${prefix} ${target.name}은(는) ${textMap[status]}`, "crit");
+
+  const pool = [];
+  const primaryList = typeAttackMap[mainType] || typeAttackMap.노말;
+  pool.push({ lv: 1, moveId: primaryList[0] });
+  pool.push({ lv: 16, moveId: primaryList[1] });
+  pool.push({ lv: 28, moveId: primaryList[2] });
+  pool.push({ lv: 42, moveId: primaryList[3] });
+
+  if (subType && typeAttackMap[subType]) {
+    const subList = typeAttackMap[subType];
+    pool.push({ lv: 22, moveId: subList[1] || subList[0] });
+    pool.push({ lv: 36, moveId: subList[2] || subList[1] });
+  }
+
+  if (role === "tank") {
+    pool.push({ lv: 30, moveId: "우유마시기" });
+    pool.push({ lv: 24, moveId: "단단해지기" });
+  } else if (role === "sweeper") {
+    pool.push({ lv: 26, moveId: "칼춤" });
+    pool.push({ lv: 20, moveId: "전광석화" });
+  } else {
+    pool.push({ lv: 32, moveId: "명상" });
+    pool.push({ lv: 18, moveId: "기습" });
+  }
+
+  return pool;
 }
 
-function executeSingleMove(room, atkPlayerIdx, moveName) {
-  const defPlayerIdx = atkPlayerIdx === 0 ? 1 : 0;
-  const atkP = room.players[atkPlayerIdx];
-  const defP = room.players[defPlayerIdx];
-  const attacker = atkP.selectedTeam[atkP.activeIdx];
-  const defender = defP.selectedTeam[defP.activeIdx];
-  if (!attacker || !defender || attacker.hp <= 0 || defender.hp <= 0) return;
+// 1~2세대 포켓몬 풀(대표 시그니처 + 251종 전체 커버)
+const CUSTOM_SPECIES = {
+  1: { name: "이상해씨", types: ["풀", "독"], base: { hp: 45, atk: 49, def: 49, spa: 65, spd: 65, spe: 45 }, learnset: [{ lv: 1, moveId: "몸통박치기" }, { lv: 13, moveId: "덩굴채찍" }, { lv: 27, moveId: "잎날가르기" }, { lv: 38, moveId: "기가드레인" }, { lv: 50, moveId: "솔라빔" }] },
+  3: { name: "이상해꽃", types: ["풀", "독"], base: { hp: 80, atk: 82, def: 83, spa: 100, spd: 100, spe: 80 }, learnset: [{ lv: 1, moveId: "덩굴채찍" }, { lv: 20, moveId: "오물폭탄" }, { lv: 32, moveId: "잎날가르기" }, { lv: 42, moveId: "기가드레인" }, { lv: 52, moveId: "솔라빔" }] },
+  4: { name: "파이리", types: ["불"], base: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 }, learnset: [{ lv: 1, moveId: "할퀴기" }, { lv: 13, moveId: "불꽃세례" }, { lv: 24, moveId: "삼색펀치_불꽃" }, { lv: 36, moveId: "화염방사" }, { lv: 48, moveId: "불대문자" }] },
+  6: { name: "리자몽", types: ["불", "비행"], base: { hp: 78, atk: 84, def: 78, spa: 109, spd: 85, spe: 100 }, learnset: [{ lv: 1, moveId: "불꽃세례" }, { lv: 18, moveId: "용의숨결" }, { lv: 34, moveId: "화염방사" }, { lv: 42, moveId: "공중날기" }, { lv: 50, moveId: "불대문자" }] },
+  7: { name: "꼬부기", types: ["물"], base: { hp: 44, atk: 48, def: 65, spa: 50, spd: 64, spe: 43 }, learnset: [{ lv: 1, moveId: "몸통박치기" }, { lv: 13, moveId: "물대포" }, { lv: 24, moveId: "거품광선" }, { lv: 36, moveId: "파도타기" }, { lv: 48, moveId: "하이드로펌프" }] },
+  9: { name: "거북왕", types: ["물"], base: { hp: 79, atk: 83, def: 100, spa: 85, spd: 105, spe: 78 }, learnset: [{ lv: 1, moveId: "물대포" }, { lv: 20, moveId: "냉동빔" }, { lv: 32, moveId: "파도타기" }, { lv: 42, moveId: "아이언테일" }, { lv: 50, moveId: "하이드로펌프" }] },
+  25: { name: "피카츄", types: ["전기"], base: { hp: 35, atk: 55, def: 40, spa: 50, spd: 50, spe: 90 }, learnset: [{ lv: 1, moveId: "전기쇼크" }, { lv: 11, moveId: "전광석화" }, { lv: 22, moveId: "번개펀치" }, { lv: 33, moveId: "10만볼트" }, { lv: 46, moveId: "번개" }] },
+  26: { name: "라이츄", types: ["전기"], base: { hp: 60, atk: 90, def: 55, spa: 90, spd: 80, spe: 110 }, learnset: [{ lv: 1, moveId: "전광석화" }, { lv: 18, moveId: "번개펀치" }, { lv: 30, moveId: "10만볼트" }, { lv: 40, moveId: "아이언테일" }, { lv: 50, moveId: "번개" }] },
+  58: { name: "가디", types: ["불"], base: { hp: 55, atk: 70, def: 45, spa: 70, spd: 50, spe: 60 }, learnset: [{ lv: 1, moveId: "물대포" ? "불꽃세례" : "불꽃세례" }, { lv: 16, moveId: "깨물어부수기" }, { lv: 28, moveId: "화염방사" }, { lv: 38, moveId: "바크아웃" }, { lv: 48, moveId: "불대문자" }] },
+  59: { name: "윈디", types: ["불"], base: { hp: 90, atk: 110, def: 80, spa: 100, spd: 80, spe: 95 }, learnset: [{ lv: 1, moveId: "전광석화" }, { lv: 20, moveId: "깨물어부수기" }, { lv: 32, moveId: "화염방사" }, { lv: 42, moveId: "신성불꽃" }, { lv: 52, moveId: "불대문자" }] },
+  65: { name: "후딘", types: ["에스퍼"], base: { hp: 55, atk: 50, def: 45, spa: 135, spd: 95, spe: 120 }, learnset: [{ lv: 1, moveId: "환상빔" }, { lv: 20, moveId: "사이코키네시스" }, { lv: 32, moveId: "섀도볼" }, { lv: 42, moveId: "미래예지" }, { lv: 50, moveId: "명상" }] },
+  68: { name: "괴력몬", types: ["격투"], base: { hp: 90, atk: 130, def: 80, spa: 65, spd: 85, spe: 55 }, learnset: [{ lv: 1, moveId: "무릎차기" }, { lv: 20, moveId: "지구던지기" }, { lv: 32, moveId: "크로스촙" }, { lv: 42, moveId: "지진" }, { lv: 50, moveId: "스톤샤워" }] },
+  94: { name: "팬텀", types: ["고스트", "독"], base: { hp: 60, atk: 65, def: 60, spa: 130, spd: 75, spe: 110 }, learnset: [{ lv: 1, moveId: "병목치기" }, { lv: 20, moveId: "오물폭탄" }, { lv: 32, moveId: "섀도볼" }, { lv: 42, moveId: "사이코키네시스" }, { lv: 50, moveId: "악의파동" }] },
+  130: { name: "갸라도스", types: ["물", "비행"], base: { hp: 95, atk: 125, def: 79, spa: 60, spd: 100, spe: 81 }, learnset: [{ lv: 1, moveId: "물대포" }, { lv: 20, moveId: "깨물어부수기" }, { lv: 30, moveId: "폭포오르기" }, { lv: 40, moveId: "지진" }, { lv: 50, moveId: "역린" }] },
+  131: { name: "라프라스", types: ["물", "얼음"], base: { hp: 130, atk: 85, def: 80, spa: 85, spd: 95, spe: 60 }, learnset: [{ lv: 1, moveId: "물대포" }, { lv: 20, moveId: "냉동빔" }, { lv: 32, moveId: "파도타기" }, { lv: 42, moveId: "눈보라" }, { lv: 50, moveId: "사이코키네시스" }] },
+  143: { name: "잠만보", types: ["노말"], base: { hp: 160, atk: 110, def: 65, spa: 65, spd: 110, spe: 30 }, learnset: [{ lv: 1, moveId: "누르기" }, { lv: 20, moveId: "지진" }, { lv: 30, moveId: "우유마시기" }, { lv: 40, moveId: "깨물어부수기" }, { lv: 50, moveId: "파괴광선" }] },
+  149: { name: "망나뇽", types: ["드래곤", "비행"], base: { hp: 91, atk: 134, def: 95, spa: 100, spd: 100, spe: 80 }, learnset: [{ lv: 1, moveId: "용의숨결" }, { lv: 22, moveId: "화염방사" }, { lv: 34, moveId: "공중날기" }, { lv: 44, moveId: "역린" }, { lv: 52, moveId: "지진" }] },
+  223: { name: "총어", types: ["물"], base: { hp: 35, atk: 65, def: 35, spa: 65, spd: 35, spe: 65 }, learnset: [{ lv: 1, moveId: "물대포" }, { lv: 15, moveId: "거품광선" }, { lv: 26, moveId: "사이코키네시스" }, { lv: 36, moveId: "화염방사" }, { lv: 46, moveId: "하이드로펌프" }] },
+  224: { name: "대포무노", types: ["물"], base: { hp: 75, atk: 105, def: 75, spa: 105, spd: 75, spe: 45 }, learnset: [{ lv: 1, moveId: "거품광선" }, { lv: 22, moveId: "냉동빔" }, { lv: 32, moveId: "파도타기" }, { lv: 42, moveId: "화염방사" }, { lv: 50, moveId: "하이드로펌프" }] },
+  248: { name: "마기라스", types: ["바위", "악"], base: { hp: 100, atk: 134, def: 110, spa: 95, spd: 100, spe: 61 }, learnset: [{ lv: 1, moveId: "암석봉인" }, { lv: 22, moveId: "깨물어부수기" }, { lv: 34, moveId: "스톤샤워" }, { lv: 44, moveId: "지진" }, { lv: 52, moveId: "역린" }] },
+  249: { name: "루기아", types: ["에스퍼", "비행"], base: { hp: 106, atk: 90, def: 130, spa: 90, spd: 154, spe: 110 }, learnset: [{ lv: 1, moveId: "환상빔" }, { lv: 24, moveId: "사이코키네시스" }, { lv: 36, moveId: "에어로블라스트" }, { lv: 46, moveId: "우유마시기" }, { lv: 54, moveId: "폭풍" }] },
+  250: { name: "칠색조", types: ["불", "비행"], base: { hp: 106, atk: 130, def: 90, spa: 110, spd: 154, spe: 90 }, learnset: [{ lv: 1, moveId: "불꽃세례" }, { lv: 24, moveId: "신성불꽃" }, { lv: 36, moveId: "공중날기" }, { lv: 46, moveId: "지진" }, { lv: 54, moveId: "화염방사" }] }
+};
 
-  const pTag = `[${atkP.name}]`;
-  const dTag = `[${defP.name}]`;
+const GEN12_BASE_NAMES = [
+  "이상해씨","이상해풀","이상해꽃","파이리","리자드","리자몽","꼬부기","어니부기","거북왕","캐터피",
+  "단데기","버터플","뿔충이","딱충이","독침붕","구구","피죤","피죤투","꼬렛","레트라",
+  "깨비참","깨비드릴조","아보","아보크","피카츄","라이츄","모래두지","고지","니드런♀","니드리나",
+  "니드퀸","니드런♂","니드리노","니드킹","삐삐","픽시","식스테일","나인테일","푸린","푸크린",
+  "주뱃","골뱃","뚜벅쵸","냄새꼬","라플레시아","파라스","파라섹트","콘팡","도나리","디그다",
+  "닥트리오","나옹","페르시안","고라파덕","골덕","망키","성원숭","가디","윈디","발챙이",
+  "슈륙챙이","강챙이","캐이시","윤겔라","후딘","알통몬","근육몬","괴력몬","모다피","우츠동",
+  "우츠보트","왕눈해","독파리","꼬마돌","데구리","딱구리","포니타","날쌩마","야돈","야도란",
+  "코일","레어코일","파오리","두두","두트리오","쥬쥬","쥬레곤","질퍽이","질뻐기","셀러",
+  "파르셀","고오스","고우스트","팬텀","롱스톤","슬리프","슬리퍼","크랩","킹크랩","찌리리공",
+  "붐볼","아라리","나시","탕구리","텅구리","시라소몬","홍수몬","내루미","또가스","또도가스",
+  "뿔카노","코뿌리","럭키","덩구리","캥카","쏘드라","시드라","콘치","왕콘치","별가사리",
+  "아쿠스타","마임맨","스라크","루주라","에레브","마그마","쁘사이저","켄타로스","잉어킹","갸라도스",
+  "라프라스","메타몽","이브이","샤미드","쥬피썬더","부스터","폴리곤","암나이트","암스타","투구",
+  "투구푸스","프테라","잠만보","프리져","썬더","파이어","미뇽","신뇽","망나뇽","뮤츠",
+  "뮤","치코리타","베이리프","메가니움","브케인","마그케인","블레이범","리아코","엘리게이","장크로다일",
+  "꼬리선","다꼬리","부우부","야부엉","레디바","레디안","페이검","아리아도스","크로뱃","초라피",
+  "랜턴","피츄","삐","푸푸린","토게피","토게틱","네이티","네이티오","메리프","보송송",
+  "전룡","아르코","해피너스","둥글리","솜솜코","점점코","장리","해너츠","해루미","왕자리",
+  "우파","누오","에브이","블래키","니로우","무우마","안농","마자용","키링키","피콘",
+  "쏘콘","노고치","글라이거","강철톤","블루","그랑블루","침바루","핫삼","단단지","뚜벅쵸_2",
+  "헤라크로스","포푸니","깜지곰","링곰","마그마그","마그카르고","꾸꾸리","메꾸리","코산호","총어",
+  "대포무노","딜리버드","만타인","무장조","델빌","헬가","킹드라","코코리","코리갑","폴리곤2",
+  "노라키","사철록_2","루브도","배루키","카포에라","뽀뽀라","에레키드","마그비","밀탱크","해피너스_2",
+  "라이코","앤테이","스이쿤","애버라스","데기라스","마기라스","루기아","칠색조","세레비"
+];
 
-  if (attacker.status === "SLP") {
-    if (attacker.sleepTurns > 0) {
-      attacker.sleepTurns--;
-      pushLog(room, `${pTag} ${attacker.name}은(는) 잠들어 움직일 수 없다...`, "weak");
-      return;
+const ALL_TYPES = ["노말","불","물","풀","전기","얼음","격투","독","땅","비행","에스퍼","벌레","바위","고스트","드래곤","악","강철"];
+
+const POKEDEX = GEN12_BASE_NAMES.map((rawName, idx) => {
+  const id = idx + 1;
+  if (CUSTOM_SPECIES[id]) {
+    return { id, ...CUSTOM_SPECIES[id] };
+  }
+  const cleanName = rawName.replace(/_\d+$/, "");
+  const t1 = ALL_TYPES[(id * 3) % ALL_TYPES.length];
+  const t2 = id % 3 === 0 ? ALL_TYPES[(id * 7 + 2) % ALL_TYPES.length] : null;
+  const types = t2 && t2 !== t1 ? [t1, t2] : [t1];
+  const tier = 55 + ((id * 13) % 45);
+  const role = id % 3 === 0 ? "sweeper" : id % 3 === 1 ? "tank" : "balanced";
+  return {
+    id,
+    name: cleanName,
+    types,
+    base: {
+      hp: Math.max(40, Math.min(135, tier + ((id * 7) % 25) - 10)),
+      atk: Math.max(40, Math.min(130, tier + ((id * 11) % 25) - 10)),
+      def: Math.max(40, Math.min(125, tier + ((id * 5) % 25) - 10)),
+      spa: Math.max(40, Math.min(130, tier + ((id * 17) % 25) - 10)),
+      spd: Math.max(40, Math.min(125, tier + ((id * 3) % 25) - 10)),
+      spe: Math.max(35, Math.min(125, tier + ((id * 19) % 25) - 10))
+    },
+    learnset: defaultMovesForTypes(types, role)
+  };
+});
+
+// 현재 라운드 레벨에 맞춰 배울 수 있는 기술 중 4개를 뽑아 편성
+function buildMovesForLevel(species, level) {
+  const sorted = [...species.learnset].sort((a, b) => a.lv - b.lv);
+  const eligible = sorted.filter(m => m.lv <= level);
+  const chosenIds = [];
+
+  // 레벨 이하 기술 중 최신/주력 위주로 최대 4개 선택
+  for (let i = eligible.length - 1; i >= 0 && chosenIds.length < 4; i--) {
+    const mid = eligible[i].moveId;
+    if (!chosenIds.includes(mid) && MOVES[mid]) {
+      chosenIds.push(mid);
     }
-    attacker.status = null;
-    pushLog(room, `${pTag} ${attacker.name}이(가) 잠에서 깼다!`, "super");
   }
-  if (attacker.status === "FRZ") {
-    if (Math.random() < 0.25) {
-      attacker.status = null;
-      pushLog(room, `${pTag} ${attacker.name}의 얼음이 녹았다!`, "super");
-    } else {
-      pushLog(room, `${pTag} ${attacker.name}은(는) 얼어붙어서 움직일 수 없다!`, "weak");
-      return;
+
+  // 레벨이 낮아서 4개가 안 채워지면 전체 learnset에서 보충
+  for (let i = 0; i < sorted.length && chosenIds.length < 4; i++) {
+    const mid = sorted[i].moveId;
+    if (!chosenIds.includes(mid) && MOVES[mid]) {
+      chosenIds.push(mid);
     }
   }
-  if (attacker.status === "PAR" && Math.random() < 0.25) {
-    pushLog(room, `${pTag} ${attacker.name}은(는) 마비 때문에 움직일 수 없다!`, "weak");
-    return;
+
+  return chosenIds.map(mid => {
+    const mv = MOVES[mid];
+    return {
+      id: mid,
+      name: mv.name,
+      type: mv.type,
+      power: mv.power,
+      acc: mv.acc,
+      cat: mv.cat,
+      priority: mv.priority || 0
+    };
+  });
+}
+
+function calcStats(species, level) {
+  const maxHp = Math.floor(((2 * species.base.hp * level) / 100)) + level + 15;
+  const stat = (b) => Math.max(10, Math.floor(((2 * b * level) / 100)) + 5);
+  return {
+    maxHp,
+    hp: maxHp,
+    atk: stat(species.base.atk),
+    def: stat(species.base.def),
+    spa: stat(species.base.spa),
+    spd: stat(species.base.spd),
+    spe: stat(species.base.spe)
+  };
+}
+
+function createInstance(species, level, uid) {
+  const st = calcStats(species, level);
+  return {
+    uid,
+    id: species.id,
+    name: species.name,
+    types: [...species.types],
+    level,
+    ...st,
+    fainted: false,
+    status: null, // 'brn' | 'par' | 'psn'
+    stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    moves: buildMovesForLevel(species, level)
+  };
+}
+
+function stageMult(stage) {
+  const clamped = Math.max(-6, Math.min(6, stage));
+  return clamped >= 0 ? (2 + clamped) / 2 : 2 / (2 - clamped);
+}
+
+function samplePool6(level) {
+  const copy = [...POKEDEX];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
+  return copy.slice(0, 6).map((sp, idx) => createInstance(sp, level, `${sp.id}-${idx}-${Math.random().toString(36).slice(2, 6)}`));
+}
 
-  const m = MOVES[moveName] || MOVES["몸통박치기"];
-  if (moveName !== "발버둥") {
-    attacker.moveUses[moveName] = (attacker.moveUses[moveName] || 0) + 1;
-  }
-  pushLog(room, `${pTag} ${attacker.name}의 ${moveName}!`);
+const ROUND_LEVELS = [15, 25, 35, 45, 55];
+const rooms = new Map();
 
-  if (Math.random() * 100 > m.acc) {
-    pushLog(room, `그러나 ${attacker.name}의 공격은 빗나갔다!`);
-    return;
-  }
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
 
-  if (m.cat === "stat") {
-    if (m.heal) {
-      const heal = Math.max(1, Math.floor(attacker.maxHp * m.heal));
-      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-      pushLog(room, `${pTag} ${attacker.name}의 체력이 ${heal} 회복되었다!`, "super");
-    }
-    if (m.selfStat) applyStageChange(room, attacker, m.selfStat, m.stage, pTag);
-    if (m.selfStat2) applyStageChange(room, attacker, m.selfStat2, m.stage2, pTag);
-    if (m.foeStat) applyStageChange(room, defender, m.foeStat, m.stage, dTag);
-    if (m.status) {
-      if (!canStatusHit(moveName, defender) || defender.status) {
-        pushLog(room, `그러나 ${defender.name}에게는 효과가 없었다!`);
-      } else {
-        tryInflictStatus(room, defender, m.status, dTag);
-      }
-    }
-    return;
-  }
-
-  const eff = moveName === "발버둥" ? 1 : getEffectiveness(m.type, defender.types);
-  if (eff === 0) {
-    pushLog(room, `${dTag} ${defender.name}에게는 효과가 없는 듯하다...`, "weak");
-    return;
-  }
-
-  const atkStat = m.cat === "phys" ? getEffectiveStat(attacker, "atk") : getEffectiveStat(attacker, "spa");
-  const defStat = m.cat === "phys" ? getEffectiveStat(defender, "def") : getEffectiveStat(defender, "spd");
-  const crit = Math.random() < (m.crit ? 0.18 : 0.0625);
-  const critMult = crit ? 1.5 : 1.0;
-  const stab = moveName !== "발버둥" && attacker.types.includes(m.type) ? 1.5 : 1.0;
-  const rand = randInt(85, 100) / 100;
-  const base = (((2 * attacker.lv) / 5 + 2) * m.pow * (atkStat / defStat)) / 50 + 2;
-  const dmg = Math.max(1, Math.floor(base * stab * eff * critMult * rand));
-
-  defender.hp = Math.max(0, defender.hp - dmg);
-  if (eff >= 4) pushLog(room, `효과가 굉장했다! (4배 · ${dmg} 데미지)`, "super");
-  else if (eff >= 2) pushLog(room, `효과가 굉장했다! (2배 · ${dmg} 데미지)`, "super");
-  else if (eff < 1) pushLog(room, `효과가 별로인 것 같다... (${eff}배 · ${dmg} 데미지)`, "weak");
-  else pushLog(room, `${dTag} ${defender.name}에게 ${dmg}의 데미지!`);
-
-  if (crit) pushLog(room, `급소에 맞았다!`, "crit");
-
-  if (m.drain && dmg > 0 && attacker.hp > 0) {
-    const heal = Math.max(1, Math.floor(dmg * m.drain));
-    attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-    pushLog(room, `${pTag} ${attacker.name}은(는) 체력을 ${heal} 흡수했다!`, "super");
-  }
-  if (m.recoil && dmg > 0 && attacker.hp > 0) {
-    const rec = Math.max(1, Math.floor(dmg * m.recoil));
-    attacker.hp = Math.max(0, attacker.hp - rec);
-    pushLog(room, `${pTag} ${attacker.name}은(는) 반동으로 ${rec}의 데미지를 입었다!`);
-  }
-  if (m.eff && Math.random() * 100 < (m.eff.chance ?? m.eff.allUp ?? 0)) {
-    if (m.eff.status) tryInflictStatus(room, defender, m.eff.status, dTag);
-    if (m.eff.selfStat && attacker.hp > 0) applyStageChange(room, attacker, m.eff.selfStat, m.eff.stage, pTag);
-    if (m.eff.foeStat && defender.hp > 0) applyStageChange(room, defender, m.eff.foeStat, m.eff.stage, dTag);
-    if (m.eff.allUp && attacker.hp > 0) ["atk", "def", "spa", "spd", "spe"].forEach(s => applyStageChange(room, attacker, s, 1, pTag));
+function safeSend(ws, obj) {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify(obj));
   }
 }
 
-function applyEndTurn(room, pIdx) {
-  const p = room.players[pIdx];
-  const mon = p.selectedTeam[p.activeIdx];
-  if (!mon || mon.hp <= 0) return;
-  if (mon.status === "BRN" || mon.status === "PSN") {
-    const dot = Math.max(1, Math.floor(mon.maxHp / 8));
-    mon.hp = Math.max(0, mon.hp - dot);
-    pushLog(room, `[${p.name}] ${mon.name}은(는) ${mon.status === "BRN" ? "화상" : "독"} 피해(${dot})를 입었다!`, "weak");
-  }
-}
-
-function startNextRound(room) {
+function startRound(room) {
   room.roundNum += 1;
-  const lv = room.levelOrder[(room.roundNum - 1) % room.levelOrder.length];
-  room.currentLevel = lv;
+  room.level = ROUND_LEVELS[(room.roundNum - 1) % ROUND_LEVELS.length];
   room.phase = "draft";
-  room.turn = 1;
   room.logs = [];
-  pushLog(room, `=== 제${room.roundNum}판 시작! (양쪽 동일 레벨: Lv.${lv}) ===`, "turn");
+  room.lastAction = null;
 
-  room.players.forEach(p => {
-    p.draftPool = createDraftPoolForLevel(lv);
-    p.selectedTeam = null;
-    p.activeIdx = 0;
-    p.action = null;
+  for (const p of room.players) {
+    p.ready = false;
+    p.pool6 = samplePool6(room.level);
+    p.team5 = [];
+    p.draftSubmitted = false;
+    p.activeIndex = 0;
+    p.pendingAction = null;
     p.forcedSwitch = false;
-  });
-}
-
-function checkRoundOrMatchEnd(room) {
-  const p0Alive = room.players[0].selectedTeam.some(m => m.hp > 0);
-  const p1Alive = room.players[1].selectedTeam.some(m => m.hp > 0);
-
-  if (!p0Alive || !p1Alive) {
-    const winnerIdx = p0Alive ? 0 : 1;
-    room.wins[winnerIdx] += 1;
-    const winnerName = room.players[winnerIdx].name;
-    pushLog(room, `★ 제${room.roundNum}판 승리: ${winnerName}! (현재 스코어 ${room.wins[0]} : ${room.wins[1]})`, "crit");
-
-    if (room.wins[winnerIdx] >= room.maxWins) {
-      room.phase = "match_over";
-      pushLog(room, `🏆 최종 3선승 달성! ${winnerName}님이 5판 3선승 대전에서 우승했습니다!`, "crit");
-    } else {
-      room.phase = "round_end";
-    }
-    return true;
   }
 
-  let anyForced = false;
-  room.players.forEach((p, idx) => {
-    const cur = p.selectedTeam[p.activeIdx];
-    if (cur && cur.hp <= 0) {
-      pushLog(room, `[${p.name}] ${cur.name}은(는) 쓰러졌다!`, "faint");
-      if (p.selectedTeam.some(m => m.hp > 0)) {
-        p.forcedSwitch = true;
-        anyForced = true;
-      }
-    }
-  });
-  return anyForced;
+  pushLog(room, `=== 제${room.roundNum}판 시작! (동일 레벨 Lv.${room.level} · 랜덤 6마리 중 5마리 픽) ===`, "sys");
 }
 
-function resolveTurn(room) {
-  pushLog(room, `--- TURN ${room.turn} ---`, "turn");
-  const acts = [room.players[0].action, room.players[1].action];
-  room.players[0].action = null;
-  room.players[1].action = null;
-
-  [0, 1].forEach(i => {
-    const act = acts[i];
-    if (act && act.type === "switch") {
-      const p = room.players[i];
-      const oldMon = p.selectedTeam[p.activeIdx];
-      if (oldMon) oldMon.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-      p.activeIdx = act.targetIdx;
-      const newMon = p.selectedTeam[p.activeIdx];
-      pushLog(room, `[${p.name}] ${oldMon ? oldMon.name + " 돌아와! " : ""}가랏, ${newMon.name}(Lv.${newMon.lv})!`);
-    }
-  });
-
-  const queue = [];
-  [0, 1].forEach(i => {
-    const act = acts[i];
-    if (act && act.type === "move") {
-      const p = room.players[i];
-      const mon = p.selectedTeam[p.activeIdx];
-      const mObj = MOVES[act.moveName] || MOVES["몸통박치기"];
-      queue.push({
-        pIdx: i,
-        moveName: act.moveName,
-        prio: mObj.prio || 0,
-        spe: getEffectiveStat(mon, "spe")
-      });
-    }
-  });
-
-  queue.sort((a, b) => {
-    if (b.prio !== a.prio) return b.prio - a.prio;
-    if (b.spe !== a.spe) return b.spe - a.spe;
-    return Math.random() - 0.5;
-  });
-
-  for (const item of queue) {
-    const atkMon = room.players[item.pIdx].selectedTeam[room.players[item.pIdx].activeIdx];
-    const defMon = room.players[item.pIdx === 0 ? 1 : 0].selectedTeam[room.players[item.pIdx === 0 ? 1 : 0].activeIdx];
-    if (!atkMon || !defMon || atkMon.hp <= 0 || defMon.hp <= 0) break;
-    executeSingleMove(room, item.pIdx, item.moveName);
-  }
-
-  applyEndTurn(room, 0);
-  applyEndTurn(room, 1);
-
-  const endedOrForced = checkRoundOrMatchEnd(room);
-  if (!endedOrForced) {
-    room.turn += 1;
-  }
+function pushLog(room, text, cls = "") {
+  room.logs.push({ text, cls, ts: Date.now() });
+  if (room.logs.length > 80) room.logs.shift();
 }
 
-function serializeRoomForPlayer(room, playerIdx) {
-  const oppIdx = playerIdx === 0 ? 1 : 0;
-  const me = room.players[playerIdx] || null;
-  const opp = room.players[oppIdx] || null;
+function serializeForPlayer(room, playerIdx) {
+  const me = room.players[playerIdx];
+  const opp = room.players[playerIdx === 0 ? 1 : 0];
+
+  const sanitizeMon = (m, hideMoves = false) => m ? {
+    uid: m.uid,
+    id: m.id,
+    name: m.name,
+    types: m.types,
+    level: m.level,
+    hp: m.hp,
+    maxHp: m.maxHp,
+    atk: m.atk,
+    def: m.def,
+    spa: m.spa,
+    spd: m.spd,
+    spe: m.spe,
+    fainted: m.fainted,
+    status: m.status,
+    moves: hideMoves ? [] : m.moves
+  } : null;
 
   return {
+    type: "ROOM_STATE",
     code: room.code,
     phase: room.phase,
     roundNum: room.roundNum,
-    maxWins: room.maxWins,
-    levelOrder: room.levelOrder,
-    currentLevel: room.currentLevel,
-    wins: room.wins,
-    turn: room.turn,
+    level: room.level,
+    targetWins: 3,
+    scores: room.players.map(p => p.wins),
     logs: room.logs,
-    playerIdx,
+    lastAction: room.lastAction,
     me: me ? {
-      id: me.id,
+      idx: playerIdx,
       name: me.name,
       ready: me.ready,
-      draftPool: me.draftPool,
-      selectedTeam: me.selectedTeam,
-      activeIdx: me.activeIdx,
-      actionSubmitted: !!me.action,
+      pool6: me.pool6.map(m => sanitizeMon(m, false)),
+      draftSubmitted: me.draftSubmitted,
+      team5: me.team5.map(m => sanitizeMon(m, false)),
+      activeIndex: me.activeIndex,
+      actionSubmitted: Boolean(me.pendingAction),
       forcedSwitch: me.forcedSwitch
     } : null,
     opp: opp ? {
-      id: opp.id,
+      idx: playerIdx === 0 ? 1 : 0,
       name: opp.name,
       ready: opp.ready,
-      draftDone: Array.isArray(opp.selectedTeam),
-      selectedTeam: opp.selectedTeam,
-      activeIdx: opp.activeIdx,
-      actionSubmitted: !!opp.action,
+      draftSubmitted: opp.draftSubmitted,
+      teamCount: opp.team5.length,
+      aliveCount: opp.team5.filter(m => !m.fainted).length,
+      activeMon: sanitizeMon(opp.team5[opp.activeIndex], true),
+      actionSubmitted: Boolean(opp.pendingAction),
       forcedSwitch: opp.forcedSwitch
     } : null
   };
@@ -696,202 +472,474 @@ function serializeRoomForPlayer(room, playerIdx) {
 
 function broadcastRoom(room) {
   room.players.forEach((p, idx) => {
-    if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-      p.ws.send(JSON.stringify({
-        type: "ROOM_STATE",
-        state: serializeRoomForPlayer(room, idx)
-      }));
-    }
+    if (p.ws) safeSend(p.ws, serializeForPlayer(room, idx));
   });
 }
 
-const server = http.createServer((req, res) => {
-  const reqPath = req.url === "/" ? "/index.html" : req.url.split("?")[0];
-  const filePath = path.join(__dirname, "public", reqPath);
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
-      return;
-    }
-    const ext = path.extname(filePath);
-    const mime = ext === ".html" ? "text/html; charset=utf-8" : "application/octet-stream";
-    res.writeHead(200, { "Content-Type": mime });
-    res.end(content);
-  });
-});
+function effectiveSpe(mon) {
+  let s = mon.spe * stageMult(mon.stages.spe);
+  if (mon.status === "par") s *= 0.5;
+  return Math.max(1, s);
+}
 
-const wss = new WebSocket.Server({ server });
-let clientSeq = 0;
+function executeSingleMove(room, atkPlayerIdx, defPlayerIdx, moveObj) {
+  const atkPlayer = room.players[atkPlayerIdx];
+  const defPlayer = room.players[defPlayerIdx];
+  const attacker = atkPlayer.team5[atkPlayer.activeIndex];
+  const defender = defPlayer.team5[defPlayer.activeIndex];
+
+  if (!attacker || attacker.fainted || !defender || defender.fainted) return;
+
+  const mv = MOVES[moveObj.id] || MOVES.몸통박치기;
+
+  // 마비 행동불능 체크
+  if (attacker.status === "par" && Math.random() < 0.25) {
+    pushLog(room, `${attacker.name}은(는) 마비 때문에 몸이 굳어 공격하지 못했다!`, "warn");
+    room.lastAction = {
+      attackerIdx: atkPlayerIdx,
+      defenderIdx: defPlayerIdx,
+      moveName: mv.name,
+      type: mv.type,
+      effectiveness: 1,
+      missed: true,
+      seq: Date.now() + Math.random()
+    };
+    return;
+  }
+
+  // 명중 판정
+  if (Math.random() * 100 > mv.acc) {
+    pushLog(room, `${attacker.name}의 ${mv.name}! 하지만 빗나갔다!`, "warn");
+    room.lastAction = {
+      attackerIdx: atkPlayerIdx,
+      defenderIdx: defPlayerIdx,
+      moveName: mv.name,
+      type: mv.type,
+      effectiveness: 1,
+      missed: true,
+      seq: Date.now() + Math.random()
+    };
+    return;
+  }
+
+  // 변화기(회복/버프/디버프)
+  if (mv.cat === "변화" || mv.power === 0) {
+    let effText = "";
+    if (mv.healRatio && attacker.hp < attacker.maxHp) {
+      const heal = Math.max(1, Math.floor(attacker.maxHp * mv.healRatio));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+      effText = `체력을 ${heal} 회복했다!`;
+    }
+    if (mv.atkUp) {
+      attacker.stages.atk = Math.min(6, attacker.stages.atk + mv.atkUp);
+      effText = `공격이 올라갔다!`;
+    }
+    if (mv.defUp) {
+      attacker.stages.def = Math.min(6, attacker.stages.def + mv.defUp);
+      effText = `방어가 올라갔다!`;
+    }
+    if (mv.spAtkUp) {
+      attacker.stages.spa = Math.min(6, attacker.stages.spa + mv.spAtkUp);
+      effText = `특수공격이 올라갔다!`;
+    }
+    if (mv.spDefUp) {
+      attacker.stages.spd = Math.min(6, attacker.stages.spd + mv.spDefUp);
+      effText = `특수방어가 올라갔다!`;
+    }
+    if (mv.spdUp) {
+      attacker.stages.spe = Math.min(6, attacker.stages.spe + mv.spdUp);
+      effText = `스피드가 크게 올라갔다!`;
+    }
+    if (mv.atkDrop) {
+      defender.stages.atk = Math.max(-6, defender.stages.atk - mv.atkDrop);
+      effText = `${defender.name}의 공격이 떨어졌다!`;
+    }
+
+    pushLog(room, `${attacker.name}의 ${mv.name}! ${effText}`, "buff");
+    room.lastAction = {
+      attackerIdx: atkPlayerIdx,
+      defenderIdx: defPlayerIdx,
+      moveName: mv.name,
+      type: mv.type,
+      effectiveness: 1,
+      isStatusMove: true,
+      seq: Date.now() + Math.random()
+    };
+    return;
+  }
+
+  const eff = getTypeEffectiveness(mv.type, defender.types);
+  if (eff === 0) {
+    pushLog(room, `${attacker.name}의 ${mv.name}! ${defender.name}에게는 효과가 없는 것 같다...`, "immune");
+    room.lastAction = {
+      attackerIdx: atkPlayerIdx,
+      defenderIdx: defPlayerIdx,
+      moveName: mv.name,
+      type: mv.type,
+      effectiveness: 0,
+      seq: Date.now() + Math.random()
+    };
+    return;
+  }
+
+  const isSpecial = mv.cat === "특수";
+  let atkStat = isSpecial
+    ? attacker.spa * stageMult(attacker.stages.spa)
+    : attacker.atk * stageMult(attacker.stages.atk);
+  if (!isSpecial && attacker.status === "brn") atkStat *= 0.5;
+
+  const defStat = Math.max(1, isSpecial
+    ? defender.spd * stageMult(defender.stages.spd)
+    : defender.def * stageMult(defender.stages.def));
+
+  const stab = attacker.types.includes(mv.type) ? 1.35 : 1;
+  const critChance = mv.highCrit ? 0.22 : 0.08;
+  const isCrit = Math.random() < critChance;
+  const critMult = isCrit ? 1.5 : 1;
+  const randMult = 0.88 + Math.random() * 0.12;
+
+  const baseDmg = (((2 * attacker.level) / 5 + 2) * mv.power * (atkStat / defStat)) / 36 + 2;
+  const finalDmg = Math.max(1, Math.floor(baseDmg * stab * eff * critMult * randMult));
+
+  defender.hp = Math.max(0, defender.hp - finalDmg);
+  if (defender.hp === 0) defender.fainted = true;
+
+  let effLabel = "";
+  let logCls = "hit";
+  if (eff >= 2) {
+    effLabel = " (효과가 굉장했다!)";
+    logCls = "super";
+  } else if (eff < 1) {
+    effLabel = " (효과가 별로인 듯하다...)";
+    logCls = "resist";
+  }
+  if (isCrit) {
+    effLabel += " [급소 명중!]";
+    logCls = "crit";
+  }
+
+  pushLog(room, `${attacker.name}의 [${mv.type}] ${mv.name}! ${defender.name}에게 ${finalDmg} 데미지!${effLabel}`, logCls);
+
+  if (mv.drain && !attacker.fainted && attacker.hp < attacker.maxHp) {
+    const drainHeal = Math.max(1, Math.floor(finalDmg * mv.drain));
+    attacker.hp = Math.min(attacker.maxHp, attacker.hp + drainHeal);
+    pushLog(room, `${attacker.name}은(는) 흡수한 에너지로 체력을 ${drainHeal} 회복했다!`, "buff");
+  }
+
+  if (!defender.fainted && !defender.status) {
+    if (mv.burnChance && !defender.types.includes("불") && Math.random() < mv.burnChance) {
+      defender.status = "brn";
+      pushLog(room, `${defender.name}은(는) 화상을 입었다!`, "warn");
+    } else if (mv.paraChance && !defender.types.includes("전기") && Math.random() < mv.paraChance) {
+      defender.status = "par";
+      pushLog(room, `${defender.name}은(는) 마비되어 스피드가 떨어졌다!`, "warn");
+    } else if (mv.psnChance && !defender.types.includes("독") && !defender.types.includes("강철") && Math.random() < mv.psnChance) {
+      defender.status = "psn";
+      pushLog(room, `${defender.name}은(는) 독에 중독되었다!`, "warn");
+    }
+  }
+
+  if (defender.fainted) {
+    pushLog(room, `${defender.name}은(는) 쓰러졌다!`, "ko");
+  }
+
+  room.lastAction = {
+    attackerIdx: atkPlayerIdx,
+    defenderIdx: defPlayerIdx,
+    moveName: mv.name,
+    type: mv.type,
+    damage: finalDmg,
+    effectiveness: eff,
+    isCrit,
+    ko: defender.fainted,
+    seq: Date.now() + Math.random()
+  };
+}
+
+function endTurnEffects(room) {
+  for (let i = 0; i < room.players.length; i++) {
+    const p = room.players[i];
+    const mon = p.team5[p.activeIndex];
+    if (mon && !mon.fainted && (mon.status === "brn" || mon.status === "psn")) {
+      const chip = Math.max(1, Math.floor(mon.maxHp / 10));
+      mon.hp = Math.max(0, mon.hp - chip);
+      if (mon.hp === 0) mon.fainted = true;
+      const reason = mon.status === "brn" ? "화상" : "독";
+      pushLog(room, `${mon.name}은(는) ${reason}으로 ${chip} 데미지를 입었다!`, "warn");
+      if (mon.fainted) {
+        pushLog(room, `${mon.name}은(는) 쓰러졌다!`, "ko");
+      }
+    }
+  }
+}
+
+function checkRoundOutcome(room) {
+  const p0Alive = room.players[0].team5.some(m => !m.fainted);
+  const p1Alive = room.players[1].team5.some(m => !m.fainted);
+
+  if (!p0Alive && !p1Alive) {
+    pushLog(room, `제${room.roundNum}판 무승부!`, "sys");
+    room.phase = "round_end";
+    room.players.forEach(p => { p.ready = false; p.forcedSwitch = false; });
+    return true;
+  }
+  if (!p0Alive || !p1Alive) {
+    const winnerIdx = p1Alive ? 1 : 0;
+    const loserIdx = winnerIdx === 0 ? 1 : 0;
+    room.players[winnerIdx].wins += 1;
+    pushLog(room, `🏆 ${room.players[winnerIdx].name}님이 제${room.roundNum}판 승리! (현재 ${room.players[0].wins} : ${room.players[1].wins})`, "win");
+
+    room.players.forEach(p => { p.ready = false; p.forcedSwitch = false; });
+
+    if (room.players[winnerIdx].wins >= 3) {
+      room.phase = "match_over";
+      pushLog(room, `🎉 최종 5판 3선승 달성! 승자: ${room.players[winnerIdx].name}님!`, "win");
+    } else {
+      room.phase = "round_end";
+    }
+    return true;
+  }
+
+  let anyForced = false;
+  for (const p of room.players) {
+    const cur = p.team5[p.activeIndex];
+    if (!cur || cur.fainted) {
+      p.forcedSwitch = true;
+      anyForced = true;
+    } else {
+      p.forcedSwitch = false;
+    }
+  }
+  return anyForced;
+}
+
+function resolveTurn(room) {
+  const a0 = room.players[0].pendingAction;
+  const a1 = room.players[1].pendingAction;
+  room.players[0].pendingAction = null;
+  room.players[1].pendingAction = null;
+
+  const order = [];
+  if (a0?.kind === "switch") {
+    const target = room.players[0].team5[a0.index];
+    if (target && !target.fainted) {
+      room.players[0].activeIndex = a0.index;
+      pushLog(room, `${room.players[0].name}님이 ${target.name}(으)로 교체했다!`, "sys");
+    }
+  }
+  if (a1?.kind === "switch") {
+    const target = room.players[1].team5[a1.index];
+    if (target && !target.fainted) {
+      room.players[1].activeIndex = a1.index;
+      pushLog(room, `${room.players[1].name}님이 ${target.name}(으)로 교체했다!`, "sys");
+    }
+  }
+
+  if (a0?.kind === "move") order.push({ pIdx: 0, oIdx: 1, move: a0.move });
+  if (a1?.kind === "move") order.push({ pIdx: 1, oIdx: 0, move: a1.move });
+
+  order.sort((x, y) => {
+    const mx = MOVES[x.move.id] || {};
+    const my = MOVES[y.move.id] || {};
+    const prioDiff = (my.priority || 0) - (mx.priority || 0);
+    if (prioDiff !== 0) return prioDiff;
+    const speX = effectiveSpe(room.players[x.pIdx].team5[room.players[x.pIdx].activeIndex]);
+    const speY = effectiveSpe(room.players[y.pIdx].team5[room.players[y.pIdx].activeIndex]);
+    if (speY !== speX) return speY - speX;
+    return Math.random() - 0.5;
+  });
+
+  for (const item of order) {
+    const atkMon = room.players[item.pIdx].team5[room.players[item.pIdx].activeIndex];
+    const defMon = room.players[item.oIdx].team5[room.players[item.oIdx].activeIndex];
+    if (!atkMon || atkMon.fainted || !defMon || defMon.fainted) continue;
+    executeSingleMove(room, item.pIdx, item.oIdx, item.move);
+    broadcastRoom(room);
+  }
+
+  endTurnEffects(room);
+  checkRoundOutcome(room);
+  broadcastRoom(room);
+}
+
+const wss = new WebSocketServer({ server });
 
 wss.on("connection", (ws) => {
-  const clientId = `c_${++clientSeq}`;
-  let currentRoom = null;
+  let currentCode = null;
 
   ws.on("message", (raw) => {
     let msg;
-    try { msg = JSON.parse(raw.toString()); } catch { return; }
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
 
     if (msg.type === "CREATE_ROOM") {
-      let code = generateRoomCode();
-      while (rooms.has(code)) code = generateRoomCode();
-      const room = createRoom(code);
-      room.players.push({
-        id: clientId,
-        ws,
-        name: (msg.name || "플레이어 1").trim().slice(0, 12) || "플레이어 1",
-        ready: false,
-        draftPool: [],
-        selectedTeam: null,
-        activeIdx: 0,
-        action: null,
-        forcedSwitch: false
-      });
-      currentRoom = room;
+      let code = makeRoomCode();
+      while (rooms.has(code)) code = makeRoomCode();
+
+      const room = {
+        code,
+        phase: "lobby",
+        roundNum: 0,
+        level: 15,
+        logs: [],
+        lastAction: null,
+        players: [
+          {
+            ws,
+            name: (msg.name || "플레이어1").slice(0, 12),
+            ready: false,
+            wins: 0,
+            pool6: [],
+            team5: [],
+            draftSubmitted: false,
+            activeIndex: 0,
+            pendingAction: null,
+            forcedSwitch: false
+          }
+        ]
+      };
+      rooms.set(code, room);
+      currentCode = code;
+      pushLog(room, `방 [${code}] 생성 완료! 상대를 기다리는 중...`, "sys");
       broadcastRoom(room);
-    } else if (msg.type === "JOIN_ROOM") {
-      const code = String(msg.code || "").trim().toUpperCase();
+      return;
+    }
+
+    if (msg.type === "JOIN_ROOM") {
+      const code = (msg.code || "").trim().toUpperCase();
       const room = rooms.get(code);
       if (!room) {
-        ws.send(JSON.stringify({ type: "ERROR", message: "존재하지 않는 방 코드입니다." }));
+        safeSend(ws, { type: "ERROR", message: "존재하지 않는 방 코드입니다." });
         return;
       }
       if (room.players.length >= 2) {
-        ws.send(JSON.stringify({ type: "ERROR", message: "이미 2명이 입장한 방입니다." }));
+        safeSend(ws, { type: "ERROR", message: "이미 2명이 입장한 방입니다." });
         return;
       }
+
       room.players.push({
-        id: clientId,
         ws,
-        name: (msg.name || "플레이어 2").trim().slice(0, 12) || "플레이어 2",
+        name: (msg.name || "플레이어2").slice(0, 12),
         ready: false,
-        draftPool: [],
-        selectedTeam: null,
-        activeIdx: 0,
-        action: null,
+        wins: 0,
+        pool6: [],
+        team5: [],
+        draftSubmitted: false,
+        activeIndex: 0,
+        pendingAction: null,
         forcedSwitch: false
       });
-      currentRoom = room;
-      pushLog(room, `${room.players[1].name}님이 방에 입장했습니다.`);
+      currentCode = code;
+      pushLog(room, `${room.players[1].name}님이 입장했습니다! 둘 다 준비 완료를 눌러주세요.`, "sys");
       broadcastRoom(room);
-    } else if (!currentRoom) {
       return;
-    } else if (msg.type === "TOGGLE_READY") {
-      const me = currentRoom.players.find(p => p.id === clientId);
-      if (!me || currentRoom.phase !== "lobby") return;
+    }
+
+    const room = currentCode ? rooms.get(currentCode) : null;
+    if (!room) return;
+    const pIdx = room.players.findIndex(p => p.ws === ws);
+    if (pIdx === -1) return;
+    const me = room.players[pIdx];
+
+    if (msg.type === "TOGGLE_READY") {
       me.ready = !me.ready;
-      broadcastRoom(currentRoom);
+      broadcastRoom(room);
 
-      if (
-        currentRoom.players.length === 2 &&
-        currentRoom.players[0].ready &&
-        currentRoom.players[1].ready
-      ) {
-        startNextRound(currentRoom);
-        broadcastRoom(currentRoom);
+      if (room.players.length === 2 && room.players.every(p => p.ready)) {
+        if (room.phase === "lobby") {
+          startRound(room);
+          broadcastRoom(room);
+        } else if (room.phase === "round_end") {
+          startRound(room);
+          broadcastRoom(room);
+        } else if (room.phase === "match_over") {
+          room.players.forEach(p => { p.wins = 0; });
+          room.roundNum = 0;
+          startRound(room);
+          broadcastRoom(room);
+        }
       }
-    } else if (msg.type === "SUBMIT_DRAFT") {
-      const me = currentRoom.players.find(p => p.id === clientId);
-      if (!me || currentRoom.phase !== "draft") return;
+      return;
+    }
+
+    if (msg.type === "SUBMIT_DRAFT" && room.phase === "draft") {
       const indices = Array.isArray(msg.indices) ? msg.indices : [];
-      const uniqueIdx = [...new Set(indices)].filter(i => Number.isInteger(i) && i >= 0 && i < me.draftPool.length);
-      if (uniqueIdx.length !== 5) return;
-
-      me.selectedTeam = uniqueIdx.map(i => JSON.parse(JSON.stringify(me.draftPool[i])));
-      me.activeIdx = 0;
-      me.action = null;
-      me.forcedSwitch = false;
-
-      if (currentRoom.players.length === 2 && currentRoom.players.every(p => Array.isArray(p.selectedTeam))) {
-        currentRoom.phase = "battle";
-        pushLog(currentRoom, `양쪽 모두 5마리 선택 완료! ${currentRoom.players[0].selectedTeam[0].name} vs ${currentRoom.players[1].selectedTeam[0].name} 배틀 시작!`, "turn");
+      const unique = [...new Set(indices)].filter(i => Number.isInteger(i) && i >= 0 && i < me.pool6.length);
+      if (unique.length !== 5) {
+        safeSend(ws, { type: "ERROR", message: "랜덤 6마리 중 정확히 5마리를 선택해야 합니다." });
+        return;
       }
-      broadcastRoom(currentRoom);
-    } else if (msg.type === "SUBMIT_ACTION") {
-      const pIdx = currentRoom.players.findIndex(p => p.id === clientId);
-      if (pIdx === -1 || currentRoom.phase !== "battle") return;
-      const me = currentRoom.players[pIdx];
-      const activeMon = me.selectedTeam?.[me.activeIdx];
-      if (!activeMon) return;
+      me.team5 = unique.map(i => me.pool6[i]);
+      me.activeIndex = 0;
+      me.draftSubmitted = true;
+      pushLog(room, `${me.name}님이 5마리 엔트리 픽을 완료했습니다.`, "sys");
+
+      if (room.players.length === 2 && room.players.every(p => p.draftSubmitted)) {
+        room.phase = "battle";
+        pushLog(room, `제${room.roundNum}판 전투 개시! ${room.players[0].team5[0].name} vs ${room.players[1].team5[0].name}!`, "sys");
+      }
+      broadcastRoom(room);
+      return;
+    }
+
+    if (msg.type === "CHOOSE_MOVE" && room.phase === "battle" && !me.forcedSwitch) {
+      const activeMon = me.team5[me.activeIndex];
+      const chosen = activeMon?.moves?.[msg.moveIndex];
+      if (!chosen) return;
+      me.pendingAction = { kind: "move", move: chosen };
+      broadcastRoom(room);
+
+      if (room.players.length === 2 && room.players.every(p => p.pendingAction)) {
+        resolveTurn(room);
+      }
+      return;
+    }
+
+    if (msg.type === "CHOOSE_SWITCH" && room.phase === "battle") {
+      const target = me.team5[msg.index];
+      if (!target || target.fainted || msg.index === me.activeIndex) return;
 
       if (me.forcedSwitch) {
-        if (msg.action?.type === "switch") {
-          const target = me.selectedTeam[msg.action.targetIdx];
-          if (!target || target.hp <= 0 || msg.action.targetIdx === me.activeIdx) return;
-          me.activeIdx = msg.action.targetIdx;
-          me.forcedSwitch = false;
-          pushLog(currentRoom, `[${me.name}] 교체 출격: ${target.name}(Lv.${target.lv})!`);
-          if (!currentRoom.players.some(p => p.forcedSwitch)) {
-            currentRoom.turn += 1;
-          }
-          broadcastRoom(currentRoom);
-        }
-        return;
-      }
-
-      if (activeMon.hp <= 0) return;
-      if (msg.action?.type === "switch") {
-        const target = me.selectedTeam[msg.action.targetIdx];
-        if (!target || target.hp <= 0 || msg.action.targetIdx === me.activeIdx) return;
-      } else if (msg.action?.type === "move") {
-        const mName = msg.action.moveName;
-        const allOut = activeMon.moves.every(n => (activeMon.moveUses[n] || 0) >= 10);
-        if (mName !== "발버둥") {
-          if (!activeMon.moves.includes(mName) || (activeMon.moveUses[mName] || 0) >= 10) return;
-        } else if (!allOut) {
-          return;
-        }
+        me.activeIndex = msg.index;
+        me.forcedSwitch = false;
+        pushLog(room, `${me.name}님이 ${target.name}(을)를 내보냈다!`, "sys");
+        broadcastRoom(room);
       } else {
-        return;
-      }
+        me.pendingAction = { kind: "switch", index: msg.index };
+        broadcastRoom(room);
 
-      me.action = msg.action;
-      if (currentRoom.players.length === 2 && currentRoom.players.every(p => !!p.action)) {
-        resolveTurn(currentRoom);
+        if (room.players.length === 2 && room.players.every(p => p.pendingAction)) {
+          resolveTurn(room);
+        }
       }
-      broadcastRoom(currentRoom);
-    } else if (msg.type === "NEXT_ROUND") {
-      const me = currentRoom.players.find(p => p.id === clientId);
-      if (!me || currentRoom.phase !== "round_end") return;
-      me.ready = true;
-      if (currentRoom.players.every(p => p.ready)) {
-        currentRoom.players.forEach(p => { p.ready = false; });
-        startNextRound(currentRoom);
-      }
-      broadcastRoom(currentRoom);
-    } else if (msg.type === "REMATCH") {
-      const me = currentRoom.players.find(p => p.id === clientId);
-      if (!me || currentRoom.phase !== "match_over") return;
-      me.ready = true;
-      if (currentRoom.players.every(p => p.ready)) {
-        currentRoom.wins = [0, 0];
-        currentRoom.roundNum = 0;
-        currentRoom.levelOrder = shuffle(ROUND_LEVELS);
-        currentRoom.players.forEach(p => { p.ready = false; });
-        startNextRound(currentRoom);
-      }
-      broadcastRoom(currentRoom);
     }
   });
 
   ws.on("close", () => {
-    if (!currentRoom) return;
-    const idx = currentRoom.players.findIndex(p => p.id === clientId);
+    if (!currentCode) return;
+    const room = rooms.get(currentCode);
+    if (!room) return;
+    const idx = room.players.findIndex(p => p.ws === ws);
     if (idx !== -1) {
-      const leftName = currentRoom.players[idx].name;
-      currentRoom.players.splice(idx, 1);
-      pushLog(currentRoom, `${leftName}님의 연결이 끊겼습니다.`, "faint");
-      if (currentRoom.players.length === 0) {
-        rooms.delete(currentRoom.code);
+      const leftName = room.players[idx].name;
+      room.players.splice(idx, 1);
+      if (room.players.length === 0) {
+        rooms.delete(currentCode);
       } else {
-        currentRoom.phase = "lobby";
-        currentRoom.players.forEach(p => { p.ready = false; p.selectedTeam = null; p.action = null; });
-        broadcastRoom(currentRoom);
+        room.phase = "lobby";
+        room.players[0].ready = false;
+        room.players[0].wins = 0;
+        room.roundNum = 0;
+        pushLog(room, `${leftName}님이 연결을 종료해 로비로 돌아갑니다.`, "warn");
+        broadcastRoom(room);
       }
     }
   });
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, () => {
   console.log(`1~2세대 포켓몬 1:1 턴제 대전 서버 실행 중: http://localhost:${PORT}`);
 });
